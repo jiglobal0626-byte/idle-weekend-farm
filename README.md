@@ -1,0 +1,42 @@
+# 직장인이지만 농부입니다
+
+직장 생활을 하며 주말농장을 운영하는 모바일 세로형 방치 경영 게임입니다. v0.10에서는 씨앗과 빈 밭을 관리하고, 수확물을 판매해 다음 밭을 임대할 수 있습니다.
+
+## 실행과 테스트
+
+Godot 4.7.2에서 검증했습니다. 저장소 루트에서 아래 명령을 실행하거나 Godot 에디터에서 `project.godot`을 가져와 프로젝트 실행(F5)을 누릅니다.
+
+```sh
+godot --headless --editor --import --quit
+godot --path .
+godot --path . -- --dev
+godot --headless --path . --script res://tests/farm_test.gd
+godot --headless --path . --script res://tests/playtest.gd -- --dev
+```
+
+- **첫 플레이** — 씨앗 가게에서 상추 씨앗을 구매하고 농장 탭의 빈 밭에 심습니다. 성장 후 수확해 판매소에서 판매하면 추가 밭 임대가 열립니다.
+- **개발 속도** — `--dev`로 실행하면 ×1, ×30, ×120과 농장 시간 +1일 버튼이 표시됩니다. 개발 실행은 `user://developer`에 별도 저장합니다.
+- **저장** — 평소에는 `user://farm-0.save`, `user://farm-1.save`에 교대로 저장합니다. 브라우저 빌드는 동일한 브라우저와 같은 사이트 주소에서 저장을 복원합니다. 테스트는 별도 파일을 사용합니다.
+
+## 빌드
+
+에디터와 버전이 일치하는 공식 Godot 내보내기 템플릿을 설치한 다음 실행합니다. `build/`은 Git에서 제외합니다.
+
+```sh
+mkdir -p build/linux build/web
+godot --headless --export-release Linux build/linux/IdleWeekendFarm.x86_64
+godot --headless --export-release Web build/web/index.html
+python3 -m http.server 3000 --directory build/web
+```
+
+Linux에서는 실행 파일에 권한이 없을 경우 `chmod +x`로 권한을 설정합니다. 웹 빌드는 HTTP 서버에서 실행합니다. Android와 iOS는 출시 대상이며 이번 버전의 검증 빌드는 Linux와 Web입니다.
+
+## 인수인계
+
+- [게임 설계와 밸런스](docs/game_design.md)
+- [버전별 로드맵](docs/roadmap.md)
+- [변경 기록](docs/changelog.md)
+- [테스트 결과](docs/test_report.md)
+- [저장소 개발 규칙](AGENTS.md)
+
+한글 UI 글꼴은 Noto Sans CJK KR Regular에서 게임에 사용하는 글리프를 추린 서브셋입니다. 한글 문구를 추가할 때 `scripts/*.gd`의 문자로 서브셋을 다시 생성하거나 호환되는 글꼴을 넣고 화면을 확인합니다. [글꼴 라이선스](assets/WeekendSans-LICENSE.txt)

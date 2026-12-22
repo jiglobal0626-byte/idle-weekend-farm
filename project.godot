@@ -1,0 +1,25 @@
+config_version=5
+
+[application]
+
+config/name="직장인이지만 농부입니다"
+config/version="0.10"
+run/main_scene="res://scenes/farm.tscn"
+config/features=PackedStringArray("4.4", "GL Compatibility")
+config/use_custom_user_dir=true
+config/custom_user_dir_name="IdleWeekendFarm"
+
+[display]
+
+window/size/viewport_width=420
+window/size/viewport_height=840
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/handheld/orientation=1
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/default_filters/use_nearest_mipmap_filter=false
+environment/defaults/default_clear_color=Color(0.96, 0.95, 0.90, 1)

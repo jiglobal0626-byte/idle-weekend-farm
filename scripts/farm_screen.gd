@@ -1,0 +1,539 @@
+extends Control
+
+const Art = preload("res://scripts/farm_art.gd")
+const Clock = preload("res://scripts/farm_clock.gd")
+const Crops = preload("res://scripts/crops.gd")
+const Farm = preload("res://scripts/farm_state.gd")
+const Save = preload("res://scripts/farm_save.gd")
+const FONT = preload("res://assets/WeekendSans.otf")
+
+const INK := Color("#263e32")
+const MUTED := Color("#5a6857")
+const GREEN := Color("#32634e")
+const PAPER := Color("#f7f5ea")
+const CARD := Color("#fffdf5")
+const WHITE := Color("#fffdf4")
+const LINE := Color("#dedfcd")
+const SAVE_INTERVAL_MS := 10000
+const TAB_NAMES := ["농장", "씨앗 가게", "판매소"]
+
+var farm
+var saves
+var clock
+var speed := 1
+var dev := false
+var selected := &"lettuce"
+var page := 0
+var paused := false
+var last_save_tick := 0
+var last_refresh_tick := 0
+var plot_views: Array[Dictionary] = []
+var crop_views: Dictionary = {}
+var tabs: Array[Button] = []
+var footer: Label
+var wallet: Label
+var day_clock: Label
+var salary_eta: Label
+var stock_label: Label
+var seed_picker: OptionButton
+var rent_button: Button
+var sale_button: Button
+var receipt_label: Label
+var scroll: ScrollContainer
+var content: VBoxContainer
+
+
+func _ready() -> void:
+	dev = "--dev" in OS.get_cmdline_user_args()
+	var save_path := "user://developer" if dev else "user://"
+	if dev:
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(save_path))
+	if saves == null:
+		saves = Save.new(save_path)
+	var tick := Time.get_ticks_msec()
+	var wall := Clock.unix_ms()
+	farm = Farm.new(saves.read(), wall)
+	clock = Clock.new(farm.data.wall_ms, tick)
+	var offline_ms: int = clock.offline_elapsed(wall)
+	var paid: int = farm.advance(offline_ms, clock.wall_ms)
+	_build()
+	_open_page(0)
+	var ready_count := 0
+	for index in range(farm.data.plots.size()):
+		if not farm.data.plots[index].is_empty() and farm.remaining_ms(index) == 0:
+			ready_count += 1
+	if offline_ms >= 1000:
+		var notice := "자리 비운 시간 %s · 수확 가능 %d구역" % [_duration(offline_ms), ready_count]
+		if paid > 0:
+			notice += " · 월급 " + _money(paid)
+		_set_status(notice)
+	if not _save(tick):
+		return
+	if saves.recovered:
+		_set_status("직전 정상 저장을 불러왔어요.")
+
+
+func _process(_delta: float) -> void:
+	if paused or not is_instance_valid(footer) or saves.blocked:
+		return
+	var tick := Time.get_ticks_msec()
+	if tick - last_refresh_tick < 250:
+		return
+	_sample(tick)
+	last_refresh_tick = tick
+	_refresh()
+
+
+func _notification(what: int) -> void:
+	if not is_instance_valid(footer) or saves.blocked:
+		return
+	match what:
+		NOTIFICATION_WM_CLOSE_REQUEST:
+			_checkpoint()
+		NOTIFICATION_APPLICATION_PAUSED:
+			_checkpoint()
+			paused = true
+		NOTIFICATION_APPLICATION_RESUMED:
+			if paused:
+				var tick := Time.get_ticks_msec()
+				_sample(tick, 1)
+				_save(tick)
+				paused = false
+				_refresh()
+
+
+func _checkpoint() -> void:
+	var tick := Time.get_ticks_msec()
+	_sample(tick, 1 if paused else speed)
+	_save(tick)
+
+
+func _sample(tick: int, rate := 0) -> void:
+	var elapsed: int = clock.sample(Clock.unix_ms(), tick, speed if rate == 0 else rate)
+	var pay: int = farm.advance(elapsed, clock.wall_ms)
+	if pay > 0:
+		_set_status("월급 " + _money(pay) + " 입금")
+	if pay > 0 or tick - last_save_tick >= SAVE_INTERVAL_MS:
+		_save(tick)
+
+
+func _save(tick: int) -> bool:
+	last_save_tick = tick
+	if saves.write(farm.data):
+		return true
+	var notice := "저장 파일을 읽을 수 없어요. 기존 파일을 보존했어요." if saves.blocked else "저장 실패 · 저장 공간을 확인해 주세요."
+	_set_status(notice)
+	return false
+
+
+func _act(action: Callable, success: String, failure: String) -> bool:
+	if saves.blocked:
+		return false
+	var tick := Time.get_ticks_msec()
+	_sample(tick)
+	var snapshot: Dictionary = farm.data.duplicate(true)
+	if not action.call():
+		_set_status(failure)
+		_refresh()
+		return false
+	if not _save(tick):
+		farm.data = snapshot
+		_refresh()
+		return false
+	_set_status(success)
+	_refresh()
+	return true
+
+
+func _build() -> void:
+	var farm_theme := Theme.new()
+	farm_theme.default_font = FONT
+	farm_theme.default_font_size = 16
+	theme = farm_theme
+
+	var background := ColorRect.new()
+	background.color = PAPER
+	background.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	background.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(background)
+	var viewport_center := CenterContainer.new()
+	viewport_center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	add_child(viewport_center)
+	var layout := _column(null, 9)
+	viewport_center.add_child(layout)
+	viewport_center.resized.connect(func() -> void:
+		layout.custom_minimum_size = Vector2(minf(viewport_center.size.x - 20, 500), viewport_center.size.y - 20)
+	)
+	layout.custom_minimum_size = Vector2(minf(size.x - 20, 500), size.y - 20)
+
+	var hero := Panel.new()
+	hero.custom_minimum_size.y = 152
+	hero.add_theme_stylebox_override("panel", _box(INK, 16))
+	layout.add_child(hero)
+	var drawing := Art.new()
+	drawing.landscape = true
+	drawing.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	drawing.mouse_filter = MOUSE_FILTER_IGNORE
+	hero.add_child(drawing)
+	hero.clip_contents = true
+	var hero_copy := _column(null, 4)
+	hero_copy.position = Vector2(16, 13)
+	hero.add_child(hero_copy)
+	_label(hero_copy, "주말농장", 13, Color("#ebcb92"))
+	_label(hero_copy, "직장인이지만\n농부입니다", 28, WHITE)
+	_label(hero_copy, "퇴근 후, 내일의 수확을 준비해요.", 13, Color("#e2e9d5"))
+
+	var stats := _row(layout, 8)
+	var account := _stat(stats, "보유 자금")
+	wallet = _label(account, "", 23, INK)
+	var calendar := _stat(stats, "다음 월급 " + _money(Farm.SALARY))
+	day_clock = _label(calendar, "", 15, INK)
+	salary_eta = _label(calendar, "", 12, MUTED)
+
+	var navigation := _row(layout, 6)
+	for index in range(TAB_NAMES.size()):
+		var tab := _button(navigation, TAB_NAMES[index], false)
+		tab.size_flags_horizontal = SIZE_EXPAND_FILL
+		tab.pressed.connect(_open_page.bind(index))
+		tabs.append(tab)
+
+	scroll = ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_vertical = SIZE_EXPAND_FILL
+	scroll.follow_focus = true
+	layout.add_child(scroll)
+	content = _column(scroll, 8)
+	content.size_flags_horizontal = SIZE_EXPAND_FILL
+
+	if dev:
+		var tools := _row(layout, 4)
+		_label(tools, "개발 속도", 12, MUTED).size_flags_horizontal = SIZE_EXPAND_FILL
+		for rate in [1, 30, 120]:
+			var button := _button(tools, "×%d" % rate)
+			button.custom_minimum_size.y = 36
+			button.pressed.connect(_set_speed.bind(rate))
+		var skip := _button(tools, "+1일")
+		skip.custom_minimum_size.y = 36
+		skip.pressed.connect(_skip_day)
+	footer = _label(layout, "씨앗을 사서 빈 밭에 심어 보세요.", 13, MUTED)
+	footer.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	footer.custom_minimum_size.y = 38
+	footer.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+
+
+func _open_page(index: int, reset_scroll := true) -> void:
+	page = index
+	crop_views.clear()
+	plot_views.clear()
+	for child in content.get_children():
+		content.remove_child(child)
+		child.queue_free()
+	for tab_index in range(tabs.size()):
+		_paint_button(tabs[tab_index], tab_index == page)
+	match page:
+		0: _farm_page()
+		1: _shop_page()
+		2: _market_page()
+	if reset_scroll:
+		scroll.set_deferred("scroll_vertical", 0)
+	_refresh()
+
+
+func _farm_page() -> void:
+	var heading := _row(content, 8)
+	_label(heading, "내 밭", 21, INK).size_flags_horizontal = SIZE_EXPAND_FILL
+	seed_picker = OptionButton.new()
+	seed_picker.custom_minimum_size = Vector2(132, 40)
+	heading.add_child(seed_picker)
+	_paint_button(seed_picker, false)
+	for index in range(Crops.IDS.size()):
+		var crop: StringName = Crops.IDS[index]
+		seed_picker.add_item(Crops.DATA[crop].name)
+		if crop == selected:
+			seed_picker.select(index)
+	seed_picker.item_selected.connect(func(index: int) -> void:
+		selected = Crops.IDS[index]
+		_refresh()
+	)
+	stock_label = _label(content, "", 13, MUTED)
+
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	content.add_child(grid)
+	for index in range(farm.data.plots.size()):
+		var box := _card(grid, 9)
+		box.get_parent().get_parent().size_flags_horizontal = SIZE_EXPAND_FILL
+		_label(box, "%d번 밭" % (index + 1), 13, MUTED)
+		var art := Art.new()
+		art.custom_minimum_size.y = 47
+		box.add_child(art)
+		var crop_title := _label(box, "", 17, INK)
+		var timing := _label(box, "", 12, MUTED)
+		var bar := ProgressBar.new()
+		bar.custom_minimum_size.y = 5
+		bar.show_percentage = false
+		bar.max_value = 1.0
+		bar.add_theme_stylebox_override("background", _box(Color("#e7e6d4"), 3))
+		bar.add_theme_stylebox_override("fill", _box(Color("#6f9357"), 3))
+		box.add_child(bar)
+		var action := _button(box, "")
+		action.pressed.connect(_plot_action.bind(index))
+		plot_views.append({"art": art, "title": crop_title, "timing": timing, "bar": bar, "action": action})
+	rent_button = _button(content, "")
+	rent_button.pressed.connect(_rent_plot)
+
+
+func _shop_page() -> void:
+	_label(content, "씨앗 가게", 21, INK)
+	_label(content, "씨앗 한 봉지로 밭 한 구역에 심을 수 있어요.", 13, MUTED)
+	for crop in Crops.IDS:
+		var spec: Dictionary = Crops.DATA[crop]
+		var card := _card(content, 10)
+		var heading := _row(card, 8)
+		_label(heading, spec.name, 18, INK).size_flags_horizontal = SIZE_EXPAND_FILL
+		var stock := _label(heading, "", 13, MUTED)
+		var details := _row(card, 8)
+		var description := _label(details, "%d분 · 수확 %d개\n판매가 %s/개" % [spec.minutes, spec.yield, _money(spec.price)], 13, MUTED)
+		description.size_flags_horizontal = SIZE_EXPAND_FILL
+		var button := _button(details, _money(spec.seed) + " 구매", true)
+		button.pressed.connect(_buy_seed.bind(crop))
+		crop_views[crop] = {"stock": stock, "action": button}
+
+
+func _market_page() -> void:
+	_label(content, "판매소", 21, INK)
+	_label(content, "농장 관리 수수료 %d%%는 판매할 때 정산해요." % Crops.FEE_PERCENT, 13, MUTED)
+	for crop in Crops.IDS:
+		var card := _card(content, 9)
+		var row := _row(card, 8)
+		_label(row, Crops.DATA[crop].name, 17, INK)
+		var stock := _label(row, "", 13, MUTED)
+		stock.size_flags_horizontal = SIZE_EXPAND_FILL
+		var button := _button(row, "판매")
+		button.pressed.connect(_sell.bind(crop))
+		crop_views[crop] = {"stock": stock, "action": button}
+	var summary := _card(content, 12)
+	receipt_label = _label(summary, "", 14, INK)
+	sale_button = _button(summary, "", true)
+	sale_button.pressed.connect(_sell.bind(&""))
+
+
+func _refresh() -> void:
+	var game_ms: int = farm.data.farm_ms
+	@warning_ignore("integer_division")
+	var days: int = game_ms / Clock.DAY_MS
+	@warning_ignore("integer_division")
+	var hour: int = ((game_ms % Clock.DAY_MS) * 24) / Clock.DAY_MS
+	wallet.text = _money(farm.data.cash)
+	day_clock.text = "%d일차 · %02d시" % [days + 1, hour]
+	salary_eta.text = "%s 후 입금" % _duration(Clock.PAY_PERIOD_MS - game_ms % Clock.PAY_PERIOD_MS)
+	match page:
+		0: _refresh_plots()
+		1:
+			for crop in Crops.IDS:
+				crop_views[crop].stock.text = "보유 %d봉" % farm.data.seeds[crop]
+				crop_views[crop].action.disabled = saves.blocked or farm.data.cash < Crops.DATA[crop].seed
+		2:
+			for crop in Crops.IDS:
+				crop_views[crop].stock.text = "%d개 보유" % farm.data.produce[crop]
+				crop_views[crop].action.disabled = saves.blocked or farm.data.produce[crop] == 0
+			var quote: Vector2i = farm.quote()
+			receipt_label.text = "판매액 %s   ·   관리비 −%s" % [_money(quote.x), _money(quote.y)]
+			sale_button.text = "모두 판매 · " + _money(quote.x - quote.y)
+			sale_button.disabled = saves.blocked or quote.x == 0
+
+
+func _refresh_plots() -> void:
+	stock_label.text = "%s 씨앗 %d봉 · 농장 아저씨가 자동 관리 중" % [Crops.DATA[selected].name, farm.data.seeds[selected]]
+	for index in range(plot_views.size()):
+		var view: Dictionary = plot_views[index]
+		var plot: Dictionary = farm.data.plots[index]
+		if plot.is_empty():
+			view.title.text = "빈 밭"
+			view.timing.text = "작물을 심을 수 있어요"
+			view.art.crop = &""
+			view.bar.value = 0.0
+			view.action.text = "파종" if farm.data.seeds[selected] > 0 else "씨앗 사기"
+			view.action.disabled = saves.blocked
+			_paint_button(view.action, farm.data.seeds[selected] > 0)
+		else:
+			var remaining: int = farm.remaining_ms(index)
+			var can_harvest := remaining == 0
+			view.title.text = Crops.DATA[plot.crop].name
+			view.timing.text = "수확 가능 · %d개" % Crops.DATA[plot.crop].yield if can_harvest else _duration(remaining) + " 남음"
+			view.art.crop = plot.crop
+			view.art.stage = 1.0 - float(remaining) / Crops.duration_ms(plot.crop)
+			view.bar.value = view.art.stage
+			view.action.text = "수확" if can_harvest else "자라는 중"
+			view.action.disabled = saves.blocked or not can_harvest
+			_paint_button(view.action, can_harvest)
+		view.art.queue_redraw()
+	var price: int = farm.next_rent()
+	rent_button.disabled = saves.blocked or price == 0 or farm.data.net_sales == 0 or farm.data.cash < price
+	rent_button.text = "다음 밭 임대 · " + _money(price)
+	if price == 0:
+		rent_button.text = "밭 8구역 임대 완료"
+	elif farm.data.net_sales == 0:
+		rent_button.text = "첫 판매 후 추가 밭 임대"
+
+
+func _plot_action(index: int) -> void:
+	var plot: Dictionary = farm.data.plots[index]
+	if not plot.is_empty():
+		_act(farm.harvest.bind(index), "%s %d개 수확" % [Crops.DATA[plot.crop].name, Crops.DATA[plot.crop].yield], "아직 수확할 수 없어요.")
+	elif farm.data.seeds[selected] > 0:
+		_act(farm.plant.bind(index, selected), "%d번 밭에 %s 파종" % [index + 1, Crops.DATA[selected].name], "이 밭에는 지금 심을 수 없어요.")
+	else:
+		_open_page(1)
+
+
+func _buy_seed(crop: StringName) -> void:
+	if _act(farm.buy.bind(crop), Crops.DATA[crop].name + " 씨앗 1봉 구매", "씨앗을 살 자금이 부족해요."):
+		selected = crop
+
+
+func _sell(crop: StringName) -> void:
+	var quote: Vector2i = farm.quote(crop)
+	_act(farm.sell.bind(crop), "판매 정산 %s · 관리비 %s" % [_money(quote.x - quote.y), _money(quote.y)], "판매할 작물이 없어요.")
+
+
+func _rent_plot() -> void:
+	if _act(farm.rent, "새 밭을 임대했어요.", "밭 임대 조건을 확인해 주세요."):
+		_open_page(0, false)
+		await get_tree().process_frame
+		if page == 0:
+			scroll.ensure_control_visible(plot_views[-1].action)
+
+
+func _set_speed(rate: int) -> void:
+	_sample(Time.get_ticks_msec())
+	speed = rate
+	_set_status("개발 속도 ×%d" % rate)
+
+
+func _skip_day() -> void:
+	var snapshot: Dictionary = farm.data.duplicate(true)
+	var tick := Time.get_ticks_msec()
+	var paid: int = farm.advance(Clock.DAY_MS, clock.wall_ms)
+	if _save(tick):
+		var notice := "개발 테스트 · 농장 1일 경과"
+		if paid > 0:
+			notice += " · 월급 " + _money(paid)
+		_set_status(notice)
+	else:
+		farm.data = snapshot
+	_refresh()
+
+
+func _set_status(notice: String) -> void:
+	footer.text = notice
+
+
+func _column(parent: Node, separation: int) -> VBoxContainer:
+	var result := VBoxContainer.new()
+	result.add_theme_constant_override("separation", separation)
+	if parent != null:
+		parent.add_child(result)
+	return result
+
+
+func _row(parent: Node, separation: int) -> HBoxContainer:
+	var result := HBoxContainer.new()
+	result.add_theme_constant_override("separation", separation)
+	parent.add_child(result)
+	return result
+
+
+func _card(parent: Node, padding: int) -> VBoxContainer:
+	var shell := PanelContainer.new()
+	shell.add_theme_stylebox_override("panel", _box(CARD, 12, LINE))
+	parent.add_child(shell)
+	var margin := MarginContainer.new()
+	for edge in ["left", "top", "right", "bottom"]:
+		margin.add_theme_constant_override("margin_" + edge, padding)
+	shell.add_child(margin)
+	return _column(margin, 4)
+
+
+func _stat(parent: Node, caption: String) -> VBoxContainer:
+	var stat := _card(parent, 9)
+	stat.get_parent().get_parent().size_flags_horizontal = SIZE_EXPAND_FILL
+	_label(stat, caption, 12, MUTED)
+	return stat
+
+
+func _label(parent: Node, value: String, font_size: int, color: Color) -> Label:
+	var result := Label.new()
+	result.text = value
+	result.add_theme_font_size_override("font_size", font_size)
+	result.add_theme_color_override("font_color", color)
+	parent.add_child(result)
+	return result
+
+
+func _button(parent: Node, value: String, primary := false) -> Button:
+	var button := Button.new()
+	button.text = value
+	button.custom_minimum_size.y = 42
+	parent.add_child(button)
+	_paint_button(button, primary)
+	return button
+
+
+func _paint_button(button: Button, primary: bool) -> void:
+	if button.has_meta("primary") and button.get_meta("primary") == primary:
+		return
+	button.set_meta("primary", primary)
+	var base := GREEN if primary else Color("#f0efdf")
+	var text := WHITE if primary else INK
+	button.add_theme_stylebox_override("normal", _box(base, 8))
+	button.add_theme_stylebox_override("hover", _box(base.lightened(0.07), 8))
+	button.add_theme_stylebox_override("pressed", _box(base.darkened(0.12), 8))
+	button.add_theme_stylebox_override("disabled", _box(Color("#eeede2"), 8))
+	button.add_theme_stylebox_override("focus", _focus())
+	button.add_theme_color_override("font_color", text)
+	button.add_theme_color_override("font_hover_color", text)
+	button.add_theme_color_override("font_pressed_color", text)
+	button.add_theme_color_override("font_focus_color", text)
+	button.add_theme_color_override("font_disabled_color", Color("#676b59"))
+
+
+func _focus() -> StyleBoxFlat:
+	var style := _box(Color.TRANSPARENT, 8, Color("#b38545"))
+	style.set_border_width_all(2)
+	return style
+
+
+func _box(color: Color, radius: int, border := Color.TRANSPARENT) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = color
+	style.set_corner_radius_all(radius)
+	style.border_color = border
+	style.set_border_width_all(1)
+	style.content_margin_left = 8
+	style.content_margin_right = 8
+	return style
+
+
+func _money(amount: int) -> String:
+	var grouped := str(amount)
+	var split := grouped.length() - 3
+	while split > 0:
+		grouped = grouped.insert(split, ",")
+		split -= 3
+	return grouped + "원"
+
+
+func _duration(milliseconds: int) -> String:
+	var seconds := ceili(milliseconds / 1000.0)
+	@warning_ignore("integer_division")
+	var hours := seconds / 3600
+	@warning_ignore("integer_division")
+	var minutes := (seconds % 3600) / 60
+	if hours > 0:
+		return "%d시간 %d분" % [hours, minutes]
+	if minutes > 0:
+		return "%d분 %02d초" % [minutes, seconds % 60]
+	return "%d초" % seconds
