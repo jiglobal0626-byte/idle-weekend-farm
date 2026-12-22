@@ -1,0 +1,32 @@
+name: Godot validation
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  headless:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GODOT_VERSION: 4.7.2
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Install Godot
+        run: |
+          binary="Godot_v${GODOT_VERSION}-stable_linux.x86_64"
+          curl --fail --location --silent --show-error --retry 2 \
+            "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable/${binary}.zip" \
+            --output "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+          ln -s "$RUNNER_TEMP/godot-bin/$binary" "$RUNNER_TEMP/godot-bin/godot"
+          echo "$RUNNER_TEMP/godot-bin" >> "$GITHUB_PATH"
+      - name: Import, test, and launch
+        run: |
+          godot --headless --editor --import --quit
+          godot --headless --script res://tests/farm_test.gd
+          godot --headless --quit-after 3
+          godot --headless --script res://tests/playtest.gd -- --dev
