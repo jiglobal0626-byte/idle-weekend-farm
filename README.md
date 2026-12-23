@@ -1,6 +1,6 @@
 # 직장인이지만 농부입니다
 
-직장 생활을 하며 주말농장을 운영하는 모바일 세로형 방치 경영 게임입니다. v0.10에서는 씨앗과 빈 밭을 관리하고, 수확물을 판매해 다음 밭을 임대할 수 있습니다.
+직장 생활을 하며 주말농장을 운영하는 모바일 세로형 방치 경영 게임입니다. v0.10.1에서는 농장 지도에서 밭을 선택해 씨를 뿌리고 수확합니다. 농장 아저씨가 길을 따라 이동하며 자라는 작물에 물을 줍니다.
 
 ## 실행과 테스트
 
@@ -14,7 +14,7 @@ godot --headless --path . --script res://tests/farm_test.gd
 godot --headless --path . --script res://tests/playtest.gd -- --dev
 ```
 
-- **첫 플레이** — 씨앗 가게에서 상추 씨앗을 구매하고 농장 탭의 빈 밭에 심습니다. 성장 후 수확해 판매소에서 판매하면 추가 밭 임대가 열립니다.
+- **첫 플레이** — 씨앗 가게에서 상추 씨앗을 구매하고 농장 지도에서 빈 밭을 선택해 심습니다. 성장 후 수확해 판매소에서 판매하면 추가 밭 임대가 열립니다.
 - **개발 속도** — `--dev`로 실행하면 ×1, ×30, ×120과 농장 시간 +1일 버튼이 표시됩니다. 개발 실행은 `user://developer`에 별도 저장합니다.
 - **저장** — 평소에는 `user://farm-0.save`, `user://farm-1.save`에 교대로 저장합니다. 브라우저 빌드는 동일한 브라우저와 같은 사이트 주소에서 저장을 복원합니다. 테스트는 별도 파일을 사용합니다.
 
@@ -23,13 +23,14 @@ godot --headless --path . --script res://tests/playtest.gd -- --dev
 에디터와 버전이 일치하는 공식 Godot 내보내기 템플릿을 설치한 다음 실행합니다. `build/`은 Git에서 제외합니다.
 
 ```sh
-mkdir -p build/linux build/web
+mkdir -p build/linux build/web build/windows
 godot --headless --export-release Linux build/linux/IdleWeekendFarm.x86_64
 godot --headless --export-release Web build/web/index.html
+godot --headless --export-release Windows build/windows/IdleWeekendFarm.exe
 python3 -m http.server 3000 --directory build/web
 ```
 
-Linux에서는 실행 파일에 권한이 없을 경우 `chmod +x`로 권한을 설정합니다. 웹 빌드는 HTTP 서버에서 실행합니다. Android와 iOS는 출시 대상이며 이번 버전의 검증 빌드는 Linux와 Web입니다.
+Linux에서는 실행 파일에 권한이 없을 경우 `chmod +x`로 권한을 설정합니다. 웹 빌드는 HTTP 서버에서 실행합니다. Android와 iOS는 출시 대상이며 이번 버전은 Web·Linux에서 실행을 확인했고 Windows용 패키지도 내보냈습니다.
 
 ## 인수인계
 

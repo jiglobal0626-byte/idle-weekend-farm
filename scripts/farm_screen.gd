@@ -1,6 +1,6 @@
 extends Control
 
-const Art = preload("res://scripts/farm_art.gd")
+const FarmMap = preload("res://scripts/farm_map.gd")
 const Clock = preload("res://scripts/farm_clock.gd")
 const Crops = preload("res://scripts/crops.gd")
 const Farm = preload("res://scripts/farm_state.gd")
@@ -27,14 +27,17 @@ var page := 0
 var paused := false
 var last_save_tick := 0
 var last_refresh_tick := 0
-var plot_views: Array[Dictionary] = []
+var farm_map
+var selected_plot := 0
+var plot_title: Label
+var plot_timing: Label
+var plot_action: Button
 var crop_views: Dictionary = {}
 var tabs: Array[Button] = []
 var footer: Label
 var wallet: Label
 var day_clock: Label
 var salary_eta: Label
-var stock_label: Label
 var seed_picker: OptionButton
 var rent_button: Button
 var sale_button: Button
@@ -166,22 +169,12 @@ func _build() -> void:
 	)
 	layout.custom_minimum_size = Vector2(minf(size.x - 20, 500), size.y - 20)
 
-	var hero := Panel.new()
-	hero.custom_minimum_size.y = 152
-	hero.add_theme_stylebox_override("panel", _box(INK, 16))
-	layout.add_child(hero)
-	var drawing := Art.new()
-	drawing.landscape = true
-	drawing.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	drawing.mouse_filter = MOUSE_FILTER_IGNORE
-	hero.add_child(drawing)
-	hero.clip_contents = true
-	var hero_copy := _column(null, 4)
-	hero_copy.position = Vector2(16, 13)
-	hero.add_child(hero_copy)
-	_label(hero_copy, "주말농장", 13, Color("#ebcb92"))
-	_label(hero_copy, "직장인이지만\n농부입니다", 28, WHITE)
-	_label(hero_copy, "퇴근 후, 내일의 수확을 준비해요.", 13, Color("#e2e9d5"))
+	var header := PanelContainer.new()
+	header.custom_minimum_size.y = 45
+	header.add_theme_stylebox_override("panel", _box(INK, 12))
+	layout.add_child(header)
+	var title := _label(header, "직장인이지만 농부입니다", 18, WHITE)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 	var stats := _row(layout, 8)
 	var account := _stat(stats, "보유 자금")
@@ -224,7 +217,6 @@ func _build() -> void:
 func _open_page(index: int, reset_scroll := true) -> void:
 	page = index
 	crop_views.clear()
-	plot_views.clear()
 	for child in content.get_children():
 		content.remove_child(child)
 		child.queue_free()
@@ -241,10 +233,22 @@ func _open_page(index: int, reset_scroll := true) -> void:
 
 func _farm_page() -> void:
 	var heading := _row(content, 8)
-	_label(heading, "내 밭", 21, INK).size_flags_horizontal = SIZE_EXPAND_FILL
+	_label(heading, "주말농장", 21, INK).size_flags_horizontal = SIZE_EXPAND_FILL
+	_label(heading, "밭을 눌러 선택", 13, MUTED).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	farm_map = FarmMap.new()
+	farm_map.custom_minimum_size.y = 406
+	farm_map.plot_selected.connect(_select_plot)
+	content.add_child(farm_map)
+
+	var inspector := _card(content, 9)
+	var crop_row := _row(inspector, 8)
+	var details := _column(crop_row, 2)
+	details.size_flags_horizontal = SIZE_EXPAND_FILL
+	plot_title = _label(details, "", 17, INK)
+	plot_timing = _label(details, "", 12, MUTED)
 	seed_picker = OptionButton.new()
-	seed_picker.custom_minimum_size = Vector2(132, 40)
-	heading.add_child(seed_picker)
+	seed_picker.custom_minimum_size = Vector2(98, 40)
+	crop_row.add_child(seed_picker)
 	_paint_button(seed_picker, false)
 	for index in range(Crops.IDS.size()):
 		var crop: StringName = Crops.IDS[index]
@@ -255,34 +259,15 @@ func _farm_page() -> void:
 		selected = Crops.IDS[index]
 		_refresh()
 	)
-	stock_label = _label(content, "", 13, MUTED)
-
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 8)
-	content.add_child(grid)
-	for index in range(farm.data.plots.size()):
-		var box := _card(grid, 9)
-		box.get_parent().get_parent().size_flags_horizontal = SIZE_EXPAND_FILL
-		_label(box, "%d번 밭" % (index + 1), 13, MUTED)
-		var art := Art.new()
-		art.custom_minimum_size.y = 47
-		box.add_child(art)
-		var crop_title := _label(box, "", 17, INK)
-		var timing := _label(box, "", 12, MUTED)
-		var bar := ProgressBar.new()
-		bar.custom_minimum_size.y = 5
-		bar.show_percentage = false
-		bar.max_value = 1.0
-		bar.add_theme_stylebox_override("background", _box(Color("#e7e6d4"), 3))
-		bar.add_theme_stylebox_override("fill", _box(Color("#6f9357"), 3))
-		box.add_child(bar)
-		var action := _button(box, "")
-		action.pressed.connect(_plot_action.bind(index))
-		plot_views.append({"art": art, "title": crop_title, "timing": timing, "bar": bar, "action": action})
+	plot_action = _button(inspector, "")
+	plot_action.pressed.connect(func() -> void: _plot_action(selected_plot))
 	rent_button = _button(content, "")
 	rent_button.pressed.connect(_rent_plot)
+
+
+func _select_plot(index: int) -> void:
+	selected_plot = index
+	_refresh_plots()
 
 
 func _shop_page() -> void:
@@ -346,30 +331,33 @@ func _refresh() -> void:
 
 
 func _refresh_plots() -> void:
-	stock_label.text = "%s 씨앗 %d봉 · 농장 아저씨가 자동 관리 중" % [Crops.DATA[selected].name, farm.data.seeds[selected]]
-	for index in range(plot_views.size()):
-		var view: Dictionary = plot_views[index]
+	var displayed: Array[Dictionary] = []
+	for index in range(farm.data.plots.size()):
 		var plot: Dictionary = farm.data.plots[index]
 		if plot.is_empty():
-			view.title.text = "빈 밭"
-			view.timing.text = "작물을 심을 수 있어요"
-			view.art.crop = &""
-			view.bar.value = 0.0
-			view.action.text = "파종" if farm.data.seeds[selected] > 0 else "씨앗 사기"
-			view.action.disabled = saves.blocked
-			_paint_button(view.action, farm.data.seeds[selected] > 0)
+			displayed.append({"crop": &"", "progress": 0.0})
 		else:
-			var remaining: int = farm.remaining_ms(index)
-			var can_harvest := remaining == 0
-			view.title.text = Crops.DATA[plot.crop].name
-			view.timing.text = "수확 가능 · %d개" % Crops.DATA[plot.crop].yield if can_harvest else _duration(remaining) + " 남음"
-			view.art.crop = plot.crop
-			view.art.stage = 1.0 - float(remaining) / Crops.duration_ms(plot.crop)
-			view.bar.value = view.art.stage
-			view.action.text = "수확" if can_harvest else "자라는 중"
-			view.action.disabled = saves.blocked or not can_harvest
-			_paint_button(view.action, can_harvest)
-		view.art.queue_redraw()
+			var progress := 1.0 - float(farm.remaining_ms(index)) / Crops.duration_ms(plot.crop)
+			displayed.append({"crop": plot.crop, "progress": progress})
+	farm_map.set_plots(displayed, selected_plot)
+	var active: Dictionary = displayed[selected_plot]
+	var empty: bool = active.crop == &""
+	var ready: bool = active.progress >= 1.0
+	seed_picker.visible = empty
+	plot_action.disabled = saves.blocked or (not empty and not ready)
+	if empty:
+		var seeds: int = farm.data.seeds[selected]
+		plot_title.text = "%d번 밭 · 빈 밭" % (selected_plot + 1)
+		plot_timing.text = "%s 씨앗 %d봉" % [Crops.DATA[selected].name, seeds]
+		plot_action.text = "파종" if seeds > 0 else "씨앗 사기"
+		_paint_button(plot_action, seeds > 0)
+	else:
+		var crop_data: Dictionary = Crops.DATA[active.crop]
+		plot_title.text = "%d번 밭 · %s" % [selected_plot + 1, crop_data.name]
+		plot_timing.text = "수확 가능 · %d개" % crop_data.yield if ready else _duration(farm.remaining_ms(selected_plot)) + " 남음"
+		plot_action.text = "수확" if ready else "자라는 중"
+		_paint_button(plot_action, ready)
+
 	var price: int = farm.next_rent()
 	rent_button.disabled = saves.blocked or price == 0 or farm.data.net_sales == 0 or farm.data.cash < price
 	rent_button.text = "다음 밭 임대 · " + _money(price)
@@ -401,10 +389,8 @@ func _sell(crop: StringName) -> void:
 
 func _rent_plot() -> void:
 	if _act(farm.rent, "새 밭을 임대했어요.", "밭 임대 조건을 확인해 주세요."):
-		_open_page(0, false)
-		await get_tree().process_frame
-		if page == 0:
-			scroll.ensure_control_visible(plot_views[-1].action)
+		_select_plot(farm.data.plots.size() - 1)
+		scroll.ensure_control_visible(plot_action)
 
 
 func _set_speed(rate: int) -> void:
