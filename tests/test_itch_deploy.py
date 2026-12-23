@@ -1,3 +1,5 @@
+import contextlib
+import io
 import importlib.util
 from pathlib import Path
 import tempfile
@@ -55,7 +57,8 @@ class DeploymentTests(unittest.TestCase):
             output = '{"type":"result","value":{"channels":[{"name":"html5","uploadId":77,"head":{"state":"completed","userVersion":"0.40-abc"}}]}}'
             result = deploy.subprocess.CompletedProcess([], 0, stdout=output, stderr="")
             with patch.dict(deploy.os.environ, {"BUTLER_API_KEY": "test-only-secret"}), patch.object(deploy.subprocess, "run", return_value=result), patch.object(deploy, "request_json", side_effect=AssertionError("public API must not be used")):
-                deploy.verify(report)
+                with contextlib.redirect_stdout(io.StringIO()):
+                    deploy.verify(report)
             self.assertTrue(deploy.json.loads(report.read_text())["verified"])
 
 
