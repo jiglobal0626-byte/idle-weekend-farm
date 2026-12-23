@@ -67,6 +67,17 @@ func _play() -> void:
 	if speed_button != null:
 		speed_button.pressed.emit()
 	expect(screen.speed == 120, "speed command applies to the running scene")
+	screen._notification(Control.NOTIFICATION_APPLICATION_PAUSED)
+	expect(screen.paused, "backgrounding pauses foreground updates")
+	var paused_at: int = screen.farm.data.farm_ms
+	screen.clock.last_tick_ms -= 1000
+	screen._notification(Control.NOTIFICATION_APPLICATION_RESUMED)
+	var resumed_at: int = screen.farm.data.farm_ms
+	expect(not screen.paused and resumed_at - paused_at >= 1000 and resumed_at - paused_at < 3000, "background interval uses real time despite development acceleration")
+	screen._notification(Control.NOTIFICATION_APPLICATION_RESUMED)
+	expect(screen.farm.data.farm_ms == resumed_at, "duplicate resume cannot settle background time twice")
+	var resumed_save := Save.new(test_path).read()
+	expect(resumed_save.farm_ms == resumed_at, "resume checkpoint persists before the next frame")
 	var day_button := _find_button(screen, "+1일")
 	expect(day_button != null, "development day jump is visible")
 	if day_button != null:

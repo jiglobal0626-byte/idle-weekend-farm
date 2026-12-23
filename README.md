@@ -4,9 +4,13 @@
 
 직장 생활을 하며 주말농장을 운영하는 모바일 세로형 방치 경영 게임입니다. v0.10.1에서는 농장 지도에서 밭을 선택해 씨를 뿌리고 수확합니다. 농장 아저씨가 길을 따라 이동하며 자라는 작물에 물을 줍니다.
 
+작업 재개 시 [현재 상태](docs/current_status.md)를 먼저 확인합니다.
+
 ## 실행과 테스트
 
 Godot 4.7.2에서 검증했습니다. 저장소 루트에서 아래 명령을 실행하거나 Godot 에디터에서 `project.godot`을 가져와 프로젝트 실행(F5)을 누릅니다.
+
+요약 검증: `python3 tools/check.py` (전체), `python3 tools/check.py play` (장면 흐름만). 원본 로그는 `build/checks/`에 보관합니다.
 
 ```sh
 godot --headless --editor --import --quit
