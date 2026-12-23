@@ -27,6 +27,10 @@ godot --headless --path . --script res://tests/playtest.gd -- --dev
 - **개발 속도** — `--dev`로 실행하면 ×1, ×30, ×120과 농장 시간 +1일 버튼이 표시됩니다. 개발 실행은 `user://developer`에 별도 저장합니다.
 - **저장** — 평소에는 `user://farm-0.save`, `user://farm-1.save`에 교대로 저장합니다. 브라우저 빌드는 동일한 브라우저와 같은 사이트 주소에서 저장을 복원합니다. 테스트는 별도 파일을 사용합니다.
 
+## itch.io 자동 업데이트
+
+GitHub main의 게임 변경은 [Publish itch.io demo](https://github.com/jiglobal0626-byte/idle-weekend-farm/actions/workflows/itch-publish.yml) 작업에서 테스트·빌드 후 html5 채널로 자동 업로드합니다. 최초 채널의 브라우저 실행 설정만 itch.io 편집 페이지에서 한 번 지정합니다. [배포 설정](docs/itch_release.md)
+
 ## 빌드
 
 에디터와 버전이 일치하는 공식 Godot 내보내기 템플릿을 설치한 다음 실행합니다. `build/`은 Git에서 제외합니다.

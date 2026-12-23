@@ -1,0 +1,78 @@
+name: Publish itch.io demo
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - project.godot
+      - scripts/**
+      - scenes/**
+      - assets/**
+      - export_presets.cfg
+      - tools/itch_deploy.py
+      - tools/package_itch.py
+      - .github/workflows/itch-publish.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: itch-html5-main
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GODOT_VERSION: 4.7.2
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Resolve authorized itch.io project
+        id: target
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+          ITCH_TARGET: ${{ vars.ITCH_TARGET }}
+        run: python3 tools/itch_deploy.py resolve
+      - name: Install official Godot and Web template
+        shell: bash
+        run: |
+          set -euo pipefail
+          binary="Godot_v${GODOT_VERSION}-stable_linux.x86_64"
+          release="https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable"
+          curl --fail --location --silent --show-error --retry 2 "$release/$binary.zip" -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+          ln -s "$RUNNER_TEMP/godot-bin/$binary" "$RUNNER_TEMP/godot-bin/godot"
+          echo "$RUNNER_TEMP/godot-bin" >> "$GITHUB_PATH"
+          curl --fail --location --silent --show-error --retry 2 "$release/Godot_v${GODOT_VERSION}-stable_export_templates.tpz" -o "$RUNNER_TEMP/templates.tpz"
+          unzip -q "$RUNNER_TEMP/templates.tpz" 'templates/web*' -d "$RUNNER_TEMP/godot-templates"
+          template_dir="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$template_dir"
+          cp "$RUNNER_TEMP/godot-templates/templates/"web* "$template_dir/"
+      - name: Validate game
+        run: |
+          python3 -m unittest discover -s tests -p test_itch_deploy.py
+          python3 tools/check.py
+      - name: Export and validate Web package
+        run: |
+          mkdir -p build/itch-web
+          godot --headless --path . --export-release Web build/itch-web/index.html
+          python3 tools/package_itch.py build/itch-web build/itch-demo.zip
+      - name: Install official Butler
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --silent --show-error --retry 2 https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default -o "$RUNNER_TEMP/butler.zip"
+          unzip -q "$RUNNER_TEMP/butler.zip" -d "$RUNNER_TEMP/butler"
+          chmod +x "$RUNNER_TEMP/butler/butler"
+          echo "$RUNNER_TEMP/butler" >> "$GITHUB_PATH"
+      - name: Upload html5 channel
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+          ITCH_TARGET: ${{ steps.target.outputs.target }}
+          ITCH_VERSION: ${{ steps.target.outputs.version }}
+        run: butler push build/itch-demo.zip "$ITCH_TARGET:html5" --userversion "$ITCH_VERSION"
+      - name: Verify published version
+        run: python3 tools/itch_deploy.py verify
