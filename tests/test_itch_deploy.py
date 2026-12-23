@@ -40,13 +40,23 @@ class DeploymentTests(unittest.TestCase):
         self.assertNotIn("test-only-secret", str(caught.exception))
         self.assertNotIn("private-body", str(caught.exception))
 
-    def test_verification_waits_for_exact_version(self):
+    def test_verification_requires_completed_head(self):
+        pending = '{"type":"result","value":{"channels":[{"name":"html5","pending":{"state":"completed","userVersion":"0.40-abc"}}]}}'
+        self.assertIsNone(deploy.completed_channel(pending, "0.40-abc"))
+        head = '{"type":"result","value":{"channels":[{"name":"html5","uploadId":77,"head":{"state":"completed","userVersion":"0.40-abc"}}]}}'
+        self.assertEqual(deploy.completed_channel(head, "0.40-abc")["uploadId"], 77)
+        self.assertIsNone(deploy.completed_channel(head, "0.39-abc"))
+        self.assertIsNone(deploy.completed_channel(head.replace('completed', 'processing'), "0.40-abc"))
+
+    def test_private_project_verification_uses_authenticated_status(self):
         with tempfile.TemporaryDirectory() as directory:
             report = Path(directory) / "report.json"
-            report.write_text('{"target":"owner/idle-weekend-farm","channel":"html5","version":"0.40-abc1234","url":"https://owner.itch.io/idle-weekend-farm"}')
-            with patch.object(deploy, "request_json", side_effect=[{"latest": "0.39-old"}, {"latest": "0.40-abc1234"}]) as request, patch.object(deploy.time, "sleep"):
+            report.write_text('{"target":"owner/idle-weekend-farm","channel":"html5","version":"0.40-abc","url":"https://owner.itch.io/idle-weekend-farm","game_id":7,"published":false}')
+            output = '{"type":"result","value":{"channels":[{"name":"html5","uploadId":77,"head":{"state":"completed","userVersion":"0.40-abc"}}]}}'
+            result = deploy.subprocess.CompletedProcess([], 0, stdout=output, stderr="")
+            with patch.dict(deploy.os.environ, {"BUTLER_API_KEY": "test-only-secret"}), patch.object(deploy.subprocess, "run", return_value=result), patch.object(deploy, "request_json", side_effect=AssertionError("public API must not be used")):
                 deploy.verify(report)
-                self.assertEqual(request.call_count, 2)
+            self.assertTrue(deploy.json.loads(report.read_text())["verified"])
 
 
 if __name__ == "__main__":

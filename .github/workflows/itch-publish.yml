@@ -75,4 +75,6 @@ jobs:
           ITCH_VERSION: ${{ steps.target.outputs.version }}
         run: butler push build/itch-demo.zip "$ITCH_TARGET:html5" --userversion "$ITCH_VERSION"
       - name: Verify published version
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
         run: python3 tools/itch_deploy.py verify

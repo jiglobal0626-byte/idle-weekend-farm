@@ -18,3 +18,5 @@
 - v0.40 Web에서 경영·포장 자동화·납품 화면을 420×840/360×740으로 확인했다. JS 오류 없음. Web/Windows 내보내기와 ZIP CRC, Windows x64 PE 헤더 확인. 실제 Windows 실행은 미검증.
 
 - 사용자 BUTLER_API_KEY Secret 등록 완료 보고. itch-publish.yml로 API 대상 자동 탐색 → 테스트 → Web 내보내기 → Butler html5 채널 업로드 → 최신 버전 확인을 연결 중이다. 최초 html5 실행 파일 선택 여부는 별도 확인한다.
+
+- API 대상 탐색으로 실제 주소 https://weekendvi.itch.io/idle-weekend-farm 을 확인했다. 첫 html5 업로드 성공. 공개 latest API는 invalid game(HTTP400)을 반환하므로 검증을 인증된 Butler status로 수정했다.

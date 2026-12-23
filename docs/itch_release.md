@@ -43,6 +43,6 @@ Windows 직접 실행판은 build/IdleWeekendFarm-v0.40-Windows-x64.zip이다. i
 
 워크플로: .github/workflows/itch-publish.yml. main의 게임 코드·장면·에셋·버전 변경 시 실행하며 Actions의 Publish itch.io demo → Run workflow로도 실행한다. 저장소 Actions Secret BUTLER_API_KEY를 사용한다. 키를 조회하거나 로그에 출력하지 않는다.
 
-공식 API https://api.itch.io/profile/games에서 수정 권한이 있는 idle-weekend-farm 경로를 찾는다. 하나로 정해지지 않으면 실패하며, 필요한 경우에만 저장소 Variable ITCH_TARGET을 계정/idle-weekend-farm으로 지정한다. 테스트 후 Godot Web ZIP을 만들고 공식 Butler로 html5 채널에 올린다. 사용자 버전은 게임 버전과 커밋 앞7자리로 기록해 같은 버전 수정도 구분한다. 공개 채널 최신 버전 API로 반영을 확인한다.
+공식 API https://api.itch.io/profile/games에서 수정 권한이 있는 idle-weekend-farm 경로를 찾는다. 하나로 정해지지 않으면 실패하며, 필요한 경우에만 저장소 Variable ITCH_TARGET을 계정/idle-weekend-farm으로 지정한다. 테스트 후 Godot Web ZIP을 만들고 공식 Butler로 html5 채널에 올린다. 사용자 버전은 게임 버전과 커밋 앞7자리로 기록해 같은 버전 수정도 구분한다. 인증된 Butler status 결과의 완료된 head 빌드와 사용자 버전으로 반영을 확인한다. 비공개/초안 게임에도 작동한다.
 
 최초 Butler 채널 업로드는 itch.io 편집 페이지에서 html5 항목의 This file will be played in the browser를 한 번 지정해야 한다. 프로젝트 종류는 HTML로 유지한다. 기존 수동 ZIP이 실행 파일로 지정돼 있다면 새 html5 채널로 선택을 옮긴다. 이후에는 같은 채널이 자동 갱신된다. 업로드 성공과 브라우저 실행 파일 선택 완료는 별도로 확인한다.
