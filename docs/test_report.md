@@ -5,7 +5,8 @@
 - 배포 유틸리티8개 및 CI 게임209개 검사 통과.
 - 실제 API 인증·프로젝트 탐색·Godot Web 빌드·Butler 업로드·인증된 완료 head 빌드 확인 성공. 버전0.40-81c18a6, Actions51278560795 성공.
 - 첫 실행의 공개 latest 확인은400 invalid game으로 실패해, 비공개에도 작동하는 인증된 Butler status 검증으로 수정했다.
-- 공개 페이지는 아직404이며 최초 html5 브라우저 실행 선택/Public 설정은 사용자 확인 대기다. 업로드 성공만으로 공개 플레이를 검증했다고 보고하지 않는다.
+- 사용자가 최초 설정 저장을 확인한 후에도 공개 페이지와 임베드 URL에서 HTTP 404가 반환됐다. 업로드 성공만으로 공개 플레이를 검증했다고 보고하지 않는다.
+- [공개 상태 검사](https://github.com/jiglobal0626-byte/idle-weekend-farm/actions/runs/51467214334)에서 URL 일치, HTML 형식, published=false, 외부 HTTP 404를 확인했다.
 
 ## v0.40 · 직원 계획과 배송
 
