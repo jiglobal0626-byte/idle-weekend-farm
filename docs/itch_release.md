@@ -1,6 +1,6 @@
 # itch.io 체험판 배포
 
-정식 출시는 iOS App Store와 Android Google Play가 목표다. itch.io는 브라우저 체험판 배포 채널이다. 현재 준비 버전은 v0.20.1이다.
+정식 출시는 iOS App Store와 Android Google Play가 목표다. itch.io는 브라우저 체험판 배포 채널이다. 현재 준비 버전은 v0.21이다.
 
 ## 패키지
 
@@ -9,7 +9,7 @@ Godot Web 프리셋은 스레드를 사용하지 않는다. index.html은 ZIP �
 ```sh
 mkdir -p build/web
 godot --headless --export-release Web build/web/index.html
-python tools/package_itch.py build/web build/IdleWeekendFarm-v0.20.1-itch.zip
+python tools/package_itch.py build/web build/IdleWeekendFarm-v0.21-itch.zip
 ```
 
 패키징 도구는 index.html과 Godot 파일 크기 정보를 검사하고 itch.io의 파일 개수·크기 제한을 검증한다.
@@ -29,10 +29,10 @@ python tools/package_itch.py build/web build/IdleWeekendFarm-v0.20.1-itch.zip
 
 처음 심는 상추는 15초 뒤 수확할 수 있습니다. 판매가 쌓일수록 새 작물의 성장 시간이 늘어납니다. 자리를 비운 동안에도 작물이 자라고 월급이 쌓입니다. 첫 판매 후 경영 탭에서 대출, 농지 구매, 직원 고용을 이용할 수 있습니다.
 
-현재 체험판은 v0.20.1이며 그래픽과 경제 수치는 개발 중입니다. 정식 출시는 iOS와 Android를 목표로 합니다. 진행은 같은 브라우저의 저장소에 보관됩니다.
+새 빌드는 목표 7개와 일괄 파종·수확이 포함된 v0.21이며 그래픽과 경제 수치는 개발 중입니다. 정식 출시는 iOS와 Android를 목표로 합니다. 진행은 같은 브라우저의 저장소에 보관됩니다.
 
 ## 현재 상태
 
-ZIP 생성과 로컬 Web 실행을 확인했다. itch.io의 기존 체험판에 올릴 v0.20.1 ZIP을 준비했다. itch.io에서 새 ZIP이 적용됐는지는 검증 대기 중이다.
+ZIP 생성과 로컬 Web 실행을 확인했다. itch.io의 기존 체험판에 올릴 v0.21 ZIP을 준비했다. itch.io에서 새 ZIP이 적용됐는지는 검증 대기 중이다.
 
 공식 HTML5 업로드 안내 https://itch.io/docs/creators/html5

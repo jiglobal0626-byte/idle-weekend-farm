@@ -28,6 +28,10 @@ var paused := false
 var last_save_tick := 0
 var last_refresh_tick := 0
 var farm_map
+var goal_text: Label
+var goal_button: Button
+var batch_plant: Button
+var batch_harvest: Button
 var selected_plot := 0
 var owned_view := false
 var business_status: Label
@@ -189,6 +193,18 @@ func _build() -> void:
 	day_clock = _label(calendar, "", 15, INK)
 	salary_eta = _label(calendar, "", 12, MUTED)
 
+	var goal_card := _card(layout, 6)
+	goal_text = _label(goal_card, "", 13, INK)
+	goal_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	goal_button = _button(goal_card, "")
+	goal_button.custom_minimum_size.y = 38
+	goal_button.pressed.connect(func() -> void:
+		var progress: Vector2i = farm.goal_progress()
+		if progress.y > 0 and progress.x >= progress.y:
+			_act(farm.claim_goal, "목표 보상을 받았어요!", "아직 목표를 완료하지 않았어요.")
+		else:
+			_open_page(1 if farm.data.goal_step == 0 else (2 if farm.data.goal_step == 3 else (3 if farm.data.goal_step >= 5 else 0)))
+	)
 	var navigation := _row(layout, 6)
 	for index in range(TAB_NAMES.size()):
 		var tab := _button(navigation, TAB_NAMES[index], false)
@@ -250,8 +266,18 @@ func _farm_page() -> void:
 		)
 	else:
 		_label(heading, "밭을 눌러 선택", 13, MUTED).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var batch := _column(content, 6)
+	batch_plant = _button(batch, "")
+	batch_plant.size_flags_horizontal = SIZE_EXPAND_FILL
+	batch_plant.pressed.connect(func() -> void:
+		_act(farm.sow_all.bind(selected, _plot_offset(), farm_map.plots.size()), "빈 밭에 씨앗을 심었어요.", "씨앗이나 자금이 부족해요.")
+	)
+	batch_harvest = _button(batch, "익은 작물 모두 수확")
+	batch_harvest.pressed.connect(func() -> void:
+		_act(farm.harvest_all.bind(_plot_offset(), farm_map.plots.size()), "익은 작물을 모두 수확했어요.", "아직 익은 작물이 없어요.")
+	)
 	farm_map = FarmMap.new()
-	farm_map.custom_minimum_size.y = 406
+	farm_map.custom_minimum_size.y = 330
 	farm_map.plot_selected.connect(_select_plot)
 	content.add_child(farm_map)
 
@@ -375,6 +401,16 @@ func _refresh() -> void:
 	@warning_ignore("integer_division")
 	var hour: int = ((game_ms % Clock.DAY_MS) * 24) / Clock.DAY_MS
 	wallet.text = _money(farm.data.cash)
+	if farm.data.goal_step < Farm.GOALS.size():
+		var goal: Dictionary = Farm.GOALS[farm.data.goal_step]
+		var progress: Vector2i = farm.goal_progress()
+		var ready := progress.x >= progress.y
+		goal_text.text = "목표 %d/%d · %s (%d/%d)\n%s" % [farm.data.goal_step + 1, Farm.GOALS.size(), goal.title, mini(progress.x, progress.y), progress.y, goal.hint]
+		goal_button.text = ("보상 받기 · " if ready else "목표로 이동 · 보상 ") + _money(goal.reward)
+		goal_button.disabled = saves.blocked
+	else:
+		goal_text.text = "독립 농장 달성! 작물을 골라 농장을 키워 보세요."
+		goal_button.visible = false
 	day_clock.text = "%d일차 · %02d시" % [days + 1, hour]
 	salary_eta.text = "%s 후 입금" % _duration(Clock.PAY_PERIOD_MS - game_ms % Clock.PAY_PERIOD_MS)
 	match page:
@@ -406,6 +442,16 @@ func _refresh_plots() -> void:
 			var progress := 1.0 - float(farm.remaining_ms(index)) / float(plot.growth_ms)
 			displayed.append({"crop": plot.crop, "progress": progress})
 	farm_map.set_plots(displayed, selected_plot)
+	var amount: int = farm.batch_count(selected, _plot_offset(), displayed.size())
+	var cost: int = maxi(0, amount - farm.data.seeds[selected]) * Crops.DATA[selected].seed
+	batch_plant.text = "%s %d밭 심기 · %s" % [Crops.DATA[selected].name, amount, _money(cost)]
+	batch_plant.disabled = saves.blocked or amount == 0
+	var ready_count := 0
+	for plot in displayed:
+		if plot.crop != &"" and plot.progress >= 1.0:
+			ready_count += 1
+	batch_harvest.text = "모두 수확 · %d밭" % ready_count
+	batch_harvest.disabled = saves.blocked or ready_count == 0
 	var active: Dictionary = displayed[selected_plot]
 	var empty: bool = active.crop == &""
 	var ready: bool = active.progress >= 1.0

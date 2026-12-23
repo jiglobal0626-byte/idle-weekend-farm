@@ -114,6 +114,23 @@ func _play() -> void:
 	_close(screen)
 	screen = _open()
 	expect(screen.farm.data.produce[&"lettuce"] == 4 and screen.farm.data.debt == 28000, "reopening does not duplicate auto-harvest or repeat payments")
+	screen.farm.data.goal_step = 0
+	screen.farm.data.sown = 0
+	screen.farm.data.harvested = 0
+	screen._refresh()
+	var before_goal: int = screen.farm.data.cash
+	screen.goal_button.pressed.emit()
+	expect(screen.farm.data.goal_step == 1 and screen.farm.data.cash == before_goal + 500, "goal button pays reward through persistent transaction")
+	screen.goal_button.pressed.emit()
+	expect(screen.farm.data.cash == before_goal + 500, "repeated goal click cannot duplicate reward")
+	screen.owned_view = false
+	screen._open_page(0)
+	screen.batch_plant.pressed.emit()
+	expect(screen.farm.data.sown > 0, "batch sow button plants affordable visible fields")
+	screen.farm.advance(1200000, screen.clock.wall_ms)
+	screen._refresh()
+	screen.batch_harvest.pressed.emit()
+	expect(screen.farm.data.harvested > 0, "batch harvest button updates stock and goal progress")
 	_close(screen)
 	for file in ["farm-0.save", "farm-1.save"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(test_path.path_join(file)))

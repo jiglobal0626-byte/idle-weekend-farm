@@ -14,6 +14,17 @@ const HIRE_COST := 8500
 const OWNED_PLOTS := 2
 const BUSINESS_DEFAULTS := {"loan_used": false, "debt": 0, "land_owned": false, "employee": false}
 
+const PROGRESS_DEFAULTS := {"sown": 0, "harvested": 0, "goal_step": 0}
+const GOALS := [
+	{"title": "씨앗 첫 구매", "hint": "씨앗 가게에서 씨앗 한 봉지를 사세요", "reward": 500},
+	{"title": "밭 4구역에 파종", "hint": "빈 밭 한 번에 심기를 이용해 보세요", "reward": 1500},
+	{"title": "작물 16개 수확", "hint": "성장하면 익은 작물 모두 수확을 누르세요", "reward": 2000},
+	{"title": "판매 정산 5,000원", "hint": "판매소에서 수확한 작물을 판매하세요", "reward": 2500},
+	{"title": "밭 5구역 운영", "hint": "주말농장에서 추가 밭을 임대하세요", "reward": 3500},
+	{"title": "내 농장 구매", "hint": "경영 탭에서 대출과 토지 구매를 이용하세요", "reward": 6000},
+	{"title": "직원 고용", "hint": "경영 탭에서 내 농장 수확 직원을 고용하세요", "reward": 4000},
+]
+
 var data: Dictionary
 
 
@@ -21,6 +32,7 @@ func _init(saved: Dictionary, now_ms: int) -> void:
 	data = saved
 	if not data.is_empty():
 		data.merge(BUSINESS_DEFAULTS)
+		data.merge(PROGRESS_DEFAULTS)
 		for plot in data.plots:
 			if not plot.is_empty() and not plot.has("growth_ms"):
 				plot.growth_ms = next_growth_ms(plot.crop)
@@ -36,6 +48,7 @@ func _init(saved: Dictionary, now_ms: int) -> void:
 		"plots": [],
 	}
 	data.merge(BUSINESS_DEFAULTS)
+	data.merge(PROGRESS_DEFAULTS)
 	for crop in Crops.IDS:
 		data.seeds[crop] = 0
 		data.produce[crop] = 0
@@ -65,6 +78,12 @@ static func is_valid(saved: Variant) -> bool:
 	if not debt is int or debt < 0 or debt > LOAN_DUE:
 		return false
 	if (debt > 0 and not saved.get("loan_used", false)) or (saved.get("employee", false) and not saved.get("land_owned", false)):
+		return false
+	for field in PROGRESS_DEFAULTS:
+		var value: Variant = saved.get(field, 0)
+		if not value is int or value < 0:
+			return false
+	if saved.get("goal_step", 0) > GOALS.size():
 		return false
 	var owned := OWNED_PLOTS if saved.get("land_owned", false) else 0
 	if not saved.get("plots") is Array or saved.plots.size() < INITIAL_PLOTS + owned \
@@ -112,6 +131,7 @@ func buy(crop: StringName) -> bool:
 func plant(index: int, crop: StringName) -> bool:
 	if not _has_plot(index) or not data.plots[index].is_empty() or data.seeds.get(crop, 0) < 1:
 		return false
+	data.sown += 1
 	data.seeds[crop] -= 1
 	data.plots[index] = {"crop": crop, "planted_ms": data.farm_ms, "growth_ms": next_growth_ms(crop)}
 	return true
@@ -132,6 +152,7 @@ func harvest(index: int) -> bool:
 	if not _has_plot(index) or data.plots[index].is_empty() or remaining_ms(index) > 0:
 		return false
 	var crop: StringName = data.plots[index].crop
+	data.harvested += Crops.DATA[crop].yield
 	data.produce[crop] += Crops.DATA[crop].yield
 	data.plots[index] = {}
 	return true
@@ -221,3 +242,66 @@ func hire() -> bool:
 	data.cash -= HIRE_COST
 	data.employee = true
 	return true
+
+
+func goal_progress() -> Vector2i:
+	match data.goal_step:
+		0:
+			var seeds := 0
+			for crop in Crops.IDS:
+				seeds += data.seeds[crop]
+			return Vector2i(1 if seeds > 0 or data.sown > 0 or data.net_sales > 0 else 0, 1)
+		1: return Vector2i(data.sown, 4)
+		2: return Vector2i(data.harvested, 16)
+		3: return Vector2i(data.net_sales, 5000)
+		4: return Vector2i(rented_count(), 5)
+		5: return Vector2i(1 if data.land_owned else 0, 1)
+		6: return Vector2i(1 if data.employee else 0, 1)
+	return Vector2i.ZERO
+
+
+func claim_goal() -> bool:
+	if data.goal_step >= GOALS.size():
+		return false
+	var progress := goal_progress()
+	if progress.x < progress.y:
+		return false
+	data.cash += GOALS[data.goal_step].reward
+	data.goal_step += 1
+	return true
+
+
+func batch_count(crop: StringName, start: int, count: int) -> int:
+	if not Crops.DATA.has(crop) or start < 0 or count <= 0 or start + count > data.plots.size():
+		return 0
+	var empty := 0
+	for index in range(start, start + count):
+		if data.plots[index].is_empty():
+			empty += 1
+	return mini(empty, data.seeds[crop] + int(data.cash / Crops.DATA[crop].seed))
+
+
+func sow_all(crop: StringName, start: int, count: int) -> bool:
+	var amount := batch_count(crop, start, count)
+	if amount == 0:
+		return false
+	for index in range(start, start + count):
+		if amount == 0:
+			break
+		if not data.plots[index].is_empty():
+			continue
+		if data.seeds[crop] == 0:
+			buy(crop)
+		plant(index, crop)
+		amount -= 1
+	return true
+
+
+func harvest_all(start: int, count: int) -> bool:
+	if start < 0 or count <= 0 or start + count > data.plots.size():
+		return false
+	var changed := false
+	for index in range(start, start + count):
+		if harvest(index):
+			changed = true
+	return changed

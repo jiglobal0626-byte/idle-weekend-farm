@@ -14,6 +14,7 @@ func _initialize() -> void:
 	test_economy()
 	test_save()
 	test_growth_pacing()
+	test_goals_and_batches()
 	print("%d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
 
@@ -116,7 +117,7 @@ func test_save() -> void:
 	write_fixture(path.path_join("farm-1.save"), {"version": 1, "revision": 99, "state": {}})
 	var recovery := Save.new(path)
 	expect(not recovery.read().is_empty() and recovery.recovered and not recovery.blocked, "fall back to the intact generation")
-	write_fixture(path.path_join("farm-1.save"), {"version": 4})
+	write_fixture(path.path_join("farm-1.save"), {"version": 5})
 	var future := Save.new(path)
 	future.read()
 	expect(future.blocked and not future.write(state.data), "never downgrade a future save")
@@ -160,3 +161,35 @@ func test_growth_pacing() -> void:
 	expect(state.next_growth_ms(&"lettuce") == 120000, "the middle stage lengthens sowing gradually")
 	state.data.net_sales = 60000
 	expect(state.next_growth_ms(&"scallion") == 1200000, "the later stage caps the longest crop at twenty minutes")
+
+
+func test_goals_and_batches() -> void:
+	var state := Farm.new({}, 1000)
+	expect(not state.claim_goal(), "unearned goal cannot pay")
+	state.buy(&"lettuce")
+	expect(state.claim_goal() and state.data.cash == 23700, "first goal pays once")
+	expect(not state.claim_goal(), "next goal requires sowing")
+	expect(state.sow_all(&"lettuce", 0, 4) and state.data.sown == 4 and state.data.cash == 21300, "batch uses stock then buys only missing seeds")
+	expect(not state.sow_all(&"lettuce", 0, 4) and not state.sow_all(&"invalid", 0, 4), "full fields and unknown crops cannot charge")
+	expect(state.claim_goal(), "four planted fields complete second goal")
+	expect(not state.harvest_all(0, 4), "batch cannot harvest early")
+	state.advance(15000, 16000)
+	expect(state.harvest_all(0, 4) and state.data.harvested == 16, "batch yields exactly sixteen lettuce")
+	expect(not state.harvest_all(0, 4) and state.data.harvested == 16, "repeated harvest cannot duplicate progress")
+	expect(state.claim_goal(), "harvest goal becomes payable")
+	state.sell()
+	expect(state.claim_goal() and not state.claim_goal(), "sales goal pays once then waits for expansion")
+	expect(state.rent() and state.claim_goal(), "expansion goal is reachable")
+	state.borrow()
+	expect(state.buy_land() and state.claim_goal(), "land goal supports first farm investment")
+	expect(state.hire() and state.claim_goal() and not state.claim_goal(), "final goal pays only once")
+	var restored := Farm.new(state.data.duplicate(true), 16000)
+	expect(Farm.is_valid(restored.data) and restored.data.goal_step == Farm.GOALS.size() and not restored.claim_goal(), "completed goals survive reload without another payout")
+	var legacy := state.data.duplicate(true)
+	for field in Farm.PROGRESS_DEFAULTS:
+		legacy.erase(field)
+	expect(Farm.is_valid(legacy) and Farm.new(legacy, 16000).data.goal_step == 0, "legacy profiles gain optional progress defaults")
+	state.data.cash = 900
+	expect(state.sow_all(&"lettuce", 0, 5) and state.data.cash == 100, "batch stops at affordability without debt")
+	var snapshot := state.data.duplicate(true)
+	expect(not state.sow_all(&"lettuce", -1, 5) and not state.harvest_all(0, 99) and state.data == snapshot, "invalid batch ranges preserve state")
