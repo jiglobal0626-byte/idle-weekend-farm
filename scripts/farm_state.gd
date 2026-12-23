@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Automation = preload("res://scripts/farm_automation.gd")
 const Clock = preload("res://scripts/farm_clock.gd")
 const Orders = preload("res://scripts/farm_orders.gd")
 const Crops = preload("res://scripts/crops.gd")
@@ -108,22 +109,11 @@ static func is_valid(saved: Variant) -> bool:
 		var growth: Variant = plot.get("growth_ms", 1)
 		if not growth is int or growth <= 0:
 			return false
-	return Orders.valid(saved)
+	return Orders.valid(saved) and Automation.valid(saved)
 
 
 func advance(elapsed_ms: int, checkpoint_ms: int) -> int:
-	data.wall_ms = checkpoint_ms
-	data.farm_ms += maxi(0, elapsed_ms)
-	@warning_ignore("integer_division")
-	var periods: int = data.farm_ms / Clock.PAY_PERIOD_MS
-	var pay: int = (periods - data.salary_periods) * SALARY
-	data.salary_periods = periods
-	data.cash += pay
-	_expire_order()
-	if data.employee:
-		for index in range(rented_count(), data.plots.size()):
-			harvest(index, true)
-	return pay
+	return Automation.advance(self, elapsed_ms, checkpoint_ms)
 
 
 func buy(crop: StringName) -> bool:
@@ -322,6 +312,9 @@ func harvest_all(start: int, count: int) -> bool:
 
 func _init_orders() -> void:
 	data.merge(ORDER_DEFAULTS)
+	data.merge(Automation.DEFAULTS)
+	if not data.has("shipment"):
+		data.shipment = {}
 	if not data.has("order"):
 		data.order = {}
 	if not data.has("batches"):
@@ -369,10 +362,10 @@ func _expire_order() -> void:
 		data.order = {}
 
 
-func eligible(crop: StringName, quality: int, freshness: int) -> int:
+func eligible(crop: StringName, quality: int, freshness: int, when_ms := -1) -> int:
 	var amount := 0
 	for batch in data.batches[crop]:
-		if batch.quality >= quality and Orders.freshness(batch, data.farm_ms, data.cooling_since) >= freshness:
+		if batch.quality >= quality and Orders.freshness(batch, data.farm_ms if when_ms < 0 else when_ms, data.cooling_since) >= freshness:
 			amount += batch.quantity
 	return amount
 
@@ -389,30 +382,28 @@ func order_base(index: int) -> int:
 	return int((Crops.DATA[spec.crop].price - Crops.unit_fee(spec.crop)) * spec.quantity * 125 / 100)
 
 
-func order_bonus() -> bool:
+func order_bonus(when_ms := -1) -> bool:
 	if data.order.is_empty():
 		return false
 	var spec: Dictionary = Orders.SPECS[data.order.index]
-	return eligible(spec.crop, 2, 90) >= spec.quantity
+	return eligible(spec.crop, 2, 90, when_ms) >= spec.quantity
 
 
-func order_reward() -> int:
+func order_reward(when_ms := -1) -> int:
 	if data.order.is_empty():
 		return 0
 	var base := order_base(data.order.index)
-	return base + int(base / 5) if order_bonus() else base
+	return base + int(base / 5) if order_bonus(when_ms) else base
 
 
-func deliver_order() -> bool:
-	if not order_ready():
-		return false
+func _consume_order(when_ms: int) -> void:
 	var spec: Dictionary = Orders.SPECS[data.order.index]
-	var reward := order_reward()
-	var quality: int = 2 if order_bonus() else spec.quality
-	var freshness: int = 90 if order_bonus() else spec.freshness
+	var bonus := order_bonus(when_ms)
+	var quality: int = 2 if bonus else spec.quality
+	var freshness: int = 90 if bonus else spec.freshness
 	var remaining: int = spec.quantity
 	for batch in data.batches[spec.crop]:
-		if batch.quality < quality or Orders.freshness(batch, data.farm_ms, data.cooling_since) < freshness:
+		if batch.quality < quality or Orders.freshness(batch, when_ms, data.cooling_since) < freshness:
 			continue
 		var used := mini(remaining, batch.quantity)
 		batch.quantity -= used
@@ -421,10 +412,69 @@ func deliver_order() -> bool:
 			break
 	data.batches[spec.crop] = data.batches[spec.crop].filter(func(batch: Dictionary) -> bool: return batch.quantity > 0)
 	data.produce[spec.crop] -= spec.quantity
+
+
+func deliver_order() -> bool:
+	# Immediate handover is retained for core settlement tests; gameplay dispatches a shipment.
+	if not order_ready():
+		return false
+	var reward := order_reward()
+	_consume_order(data.farm_ms)
 	data.cash += reward
 	data.net_sales += reward
 	data.orders_done += 1
 	data.order = {}
+	return true
+
+
+func can_send_order() -> bool:
+	if not data.shipment.is_empty() or data.order.is_empty():
+		return false
+	var arrival: int = data.farm_ms + Automation.SHIPPING_MS
+	if arrival >= data.order.due_ms:
+		return false
+	var spec: Dictionary = Orders.SPECS[data.order.index]
+	return eligible(spec.crop, spec.quality, spec.freshness, arrival) >= spec.quantity
+
+
+func send_order() -> bool:
+	if not can_send_order():
+		return false
+	var arrival: int = data.farm_ms + Automation.SHIPPING_MS
+	var reward: int = order_reward(arrival) - Automation.SHIPPING_FEE
+	var index: int = data.order.index
+	_consume_order(arrival)
+	data.order = {}
+	data.shipment = {"index": index, "arrival_ms": arrival, "reward": reward}
+	return true
+
+
+func buy_packhouse() -> bool:
+	if data.packhouse or data.net_sales == 0 or data.cash < Automation.PACKHOUSE_COST:
+		return false
+	data.cash -= Automation.PACKHOUSE_COST
+	data.packhouse = true
+	return true
+
+
+func set_auto_crop(crop: StringName) -> bool:
+	if not data.employee or (crop != &"" and not Crops.DATA.has(crop)):
+		return false
+	data.auto_crop = crop
+	return true
+
+
+func toggle_auto_sell() -> bool:
+	if not data.packhouse:
+		return false
+	data.auto_sell = not data.auto_sell
+	return true
+
+
+func toggle_auto_ship() -> bool:
+	if not data.packhouse:
+		return false
+	data.auto_ship = not data.auto_ship
 	return true
 
 

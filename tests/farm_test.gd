@@ -117,7 +117,7 @@ func test_save() -> void:
 	write_fixture(path.path_join("farm-1.save"), {"version": 1, "revision": 99, "state": {}})
 	var recovery := Save.new(path)
 	expect(not recovery.read().is_empty() and recovery.recovered and not recovery.blocked, "fall back to the intact generation")
-	write_fixture(path.path_join("farm-1.save"), {"version": 6})
+	write_fixture(path.path_join("farm-1.save"), {"version": 7})
 	var future := Save.new(path)
 	future.read()
 	expect(future.blocked and not future.write(state.data), "never downgrade a future save")

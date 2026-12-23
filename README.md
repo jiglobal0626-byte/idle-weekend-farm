@@ -1,9 +1,9 @@
 # 직장인이지만 농부입니다
 
-현재 본편은 v0.30입니다. 씨앗을 심고 수확·판매하며 목표 보상으로 농장을 키웁니다. 첫 판매 후 **납품** 탭에서 거래처 계약을 받아 보세요. 수량·품질·신선도·기한 조건을 지키면 일반 판매보다 높은 대금을 받고, 우수 등급·신선도 90% 이상 물량에는 추가 보너스가 붙습니다. **경영** 탭에서 품질 관리와 냉장고에 투자할 수 있습니다.
+현재 본편은 v0.40입니다. 직원에게 재파종할 작물을 정하고 포장 작업대의 자동 판매·배송을 켜 보세요. 내 농장에서는 수확 후 자금 범위에서 씨앗을 사고 다시 심습니다. 계약 배송은 20초 뒤 도착하며 도착 시 한 번만 정산합니다. 목표 7개, 거래처 4곳, 품질·냉장 투자도 이용할 수 있습니다.
 
-- `IdleWeekendFarm-v0.30-itch.zip`: itch.io HTML5 업로드용. 직접 더블클릭 실행용이 아닙니다.
-- `IdleWeekendFarm-v0.30-Windows-x64.zip`: 압축을 모두 풀고 `IdleWeekendFarm.exe` 실행. Windows 64비트용이며 실제 Windows 구동 검증은 대기 중입니다.
+- `IdleWeekendFarm-v0.40-itch.zip`: itch.io HTML5 업로드용. 직접 더블클릭 실행용이 아닙니다.
+- `IdleWeekendFarm-v0.40-Windows-x64.zip`: 압축을 모두 풀고 `IdleWeekendFarm.exe` 실행. Windows 64비트용이며 실제 Windows 구동 검증은 대기 중입니다.
 
 직장 생활을 하며 주말농장을 운영하는 모바일 세로형 방치 경영 게임입니다. v0.10.1에서는 농장 지도에서 밭을 선택해 씨를 뿌리고 수확합니다. 농장 아저씨가 길을 따라 이동하며 자라는 작물에 물을 줍니다.
 
@@ -13,7 +13,7 @@
 
 Godot 4.7.2에서 검증했습니다. 저장소 루트에서 아래 명령을 실행하거나 Godot 에디터에서 `project.godot`을 가져와 프로젝트 실행(F5)을 누릅니다.
 
-요약 검증: `python3 tools/check.py` (전체), `python3 tools/check.py play` (장면 흐름만), `python3 tools/check.py orders` (납품 규칙만). 원본 로그는 `build/checks/`에 보관합니다.
+요약 검증: `python3 tools/check.py` (전체), `python3 tools/check.py play` (장면 흐름만), `python3 tools/check.py orders` (납품 규칙만), `python3 tools/check.py automation` (자동 운영만). 원본 로그는 `build/checks/`에 보관합니다.
 
 ```sh
 godot --headless --editor --import --quit

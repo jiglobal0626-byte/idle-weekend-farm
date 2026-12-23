@@ -4,6 +4,7 @@ const FarmMap = preload("res://scripts/farm_map.gd")
 const Clock = preload("res://scripts/farm_clock.gd")
 const Crops = preload("res://scripts/crops.gd")
 const Farm = preload("res://scripts/farm_state.gd")
+const Automation = preload("res://scripts/farm_automation.gd")
 const Orders = preload("res://scripts/farm_orders.gd")
 const Save = preload("res://scripts/farm_save.gd")
 const FONT = preload("res://assets/WeekendSans.otf")
@@ -29,6 +30,12 @@ var paused := false
 var last_save_tick := 0
 var last_refresh_tick := 0
 var farm_map
+var auto_crop_picker: OptionButton
+var automation_status: Label
+var packhouse_button: Button
+var auto_sell_button: Button
+var auto_ship_button: Button
+var shipment_text: Label
 var quality_button: Button
 var cooling_button: Button
 var order_text: Label
@@ -388,6 +395,38 @@ func _business_page() -> void:
 		_act(farm.hire, "농장 직원 고용", "고용 조건을 확인해 주세요.")
 	)
 
+
+	var staff := _card(content, 10)
+	_label(staff, "직원 재배 계획", 18, INK)
+	automation_status = _label(staff, "", 13, MUTED)
+	automation_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	auto_crop_picker = OptionButton.new()
+	auto_crop_picker.custom_minimum_size.y = 44
+	staff.add_child(auto_crop_picker)
+	auto_crop_picker.add_item("자동 재파종 끄기")
+	for crop in Crops.IDS:
+		auto_crop_picker.add_item(Crops.DATA[crop].name + " 자동 재파종")
+	auto_crop_picker.item_selected.connect(func(index: int) -> void:
+		var crop: StringName = &"" if index == 0 else Crops.IDS[index - 1]
+		_act(farm.set_auto_crop.bind(crop), "직원 재배 계획을 변경했어요.", "직원을 먼저 고용해 주세요.")
+	)
+	var logistics := _card(content, 10)
+	_label(logistics, "포장·배송 자동화", 18, INK)
+	var details := _label(logistics, "배송은 20초, 운임 150원은 정산액에서 차감해요. 자동 판매는 진행 중인 계약의 물량을 먼저 모아요.", 13, MUTED)
+	details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	packhouse_button = _button(logistics, "")
+	packhouse_button.pressed.connect(func() -> void:
+		_act(farm.buy_packhouse, "포장 작업대 설치 · 자동 판매/배송을 켤 수 있어요.", "첫 판매 후 자금을 모아 주세요.")
+	)
+	auto_sell_button = _button(logistics, "")
+	auto_sell_button.pressed.connect(func() -> void:
+		_act(farm.toggle_auto_sell, "자동 판매 설정을 변경했어요.", "포장 작업대를 먼저 설치해 주세요.")
+	)
+	auto_ship_button = _button(logistics, "")
+	auto_ship_button.pressed.connect(func() -> void:
+		_act(farm.toggle_auto_ship, "자동 배송 설정을 변경했어요.", "포장 작업대를 먼저 설치해 주세요.")
+	)
+
 	var facilities := _card(content, 10)
 	_label(facilities, "납품 준비", 18, INK)
 	var help := _label(facilities, "품질 관리는 새로 심는 작물을 우수 등급으로 키워요. 냉장고는 구매 이후 신선도 감소를 절반으로 줄여요.", 13, MUTED)
@@ -420,17 +459,31 @@ func _refresh_business() -> void:
 	cooling_button.disabled = saves.blocked or farm.data.cooling_since >= 0 or farm.data.net_sales == 0 or farm.data.cash < Orders.COOLING_COST
 
 
+	auto_crop_picker.disabled = saves.blocked or not farm.data.employee
+	var plan: int = Crops.IDS.find(farm.data.auto_crop) + 1
+	auto_crop_picker.select(plan)
+	automation_status.text = "내 농장만 자동 재배 · 파종마다 인건비 80원\n씨앗은 부족분만 구매 · 잔액 10,000원 보호\n한 번에 최대 8시간 운영 · 누적 비용 %s (인건비 %s)" % [_money(farm.data.automation_spent), _money(farm.data.labor_spent)]
+	packhouse_button.text = "포장 작업대 운영 중" if farm.data.packhouse else "포장 작업대 · " + _money(Automation.PACKHOUSE_COST)
+	packhouse_button.disabled = saves.blocked or farm.data.packhouse or farm.data.net_sales == 0 or farm.data.cash < Automation.PACKHOUSE_COST
+	auto_sell_button.text = "자동 일반 판매 · " + ("켜짐" if farm.data.auto_sell else "꺼짐")
+	auto_ship_button.text = "자동 계약 배송 · " + ("켜짐" if farm.data.auto_ship else "꺼짐")
+	auto_sell_button.disabled = saves.blocked or not farm.data.packhouse
+	auto_ship_button.disabled = saves.blocked or not farm.data.packhouse
+
+
 func _orders_page() -> void:
 	_label(content, "거래처 납품", 21, INK)
 	var help := _label(content, "한 번에 계약 하나 · 첫 판매 후 시작\n우수 등급 + 신선도 90% 이상이면 보너스 20%", 13, MUTED)
 	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	shipment_text = _label(content, "", 13, GREEN)
+	shipment_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var active := _card(content, 10)
 	order_text = _label(active, "", 14, INK)
 	order_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	delivery_button = _button(active, "", true)
 	delivery_button.pressed.connect(func() -> void:
-		var reward: int = farm.order_reward()
-		_act(farm.deliver_order, "납품 완료 · 정산 " + _money(reward), "수량·품질·신선도·기한을 확인해 주세요.")
+		var reward: int = farm.order_reward(farm.data.farm_ms + Automation.SHIPPING_MS) - Automation.SHIPPING_FEE
+		_act(farm.send_order, "배송 출발 · 도착 후 정산 " + _money(reward), "배송 차량·도착 기한·물량 조건을 확인해 주세요.")
 	)
 	cancel_button = _button(active, "계약 포기 · 위약금 없음")
 	cancel_button.pressed.connect(func() -> void:
@@ -451,6 +504,11 @@ func _orders_page() -> void:
 
 
 func _refresh_orders() -> void:
+	if farm.data.shipment.is_empty():
+		shipment_text.text = "배송 차량 대기 · 소요 20초 · 운임 150원"
+	else:
+		var shipment: Dictionary = farm.data.shipment
+		shipment_text.text = "%s 배송 중 · %s 후 도착\n예정 입금 %s · 도착 시 한 번만 정산" % [Orders.SPECS[shipment.index].client, _duration(maxi(0, shipment.arrival_ms - farm.data.farm_ms)), _money(shipment.reward)]
 	var active: Dictionary = farm.data.order
 	if active.is_empty():
 		order_text.text = "진행 중인 계약 없음\n완료 %d건 · 만료/포기 %d건" % [farm.data.orders_done, farm.data.orders_failed]
@@ -459,8 +517,8 @@ func _refresh_orders() -> void:
 		var spec: Dictionary = Orders.SPECS[active.index]
 		var available: int = farm.eligible(spec.crop, spec.quality, spec.freshness)
 		order_text.text = "%s · %s %d개\n조건 충족 %d/%d개 · %s 등급 · 신선도 %d%% 이상\n마감까지 %s" % [spec.client, Crops.DATA[spec.crop].name, spec.quantity, mini(available, spec.quantity), spec.quantity, "우수" if spec.quality == 2 else "일반", spec.freshness, _duration(maxi(0, active.due_ms - farm.data.farm_ms))]
-		delivery_button.text = "납품 · " + _money(farm.order_reward()) + (" · 보너스 포함" if farm.order_bonus() else "")
-	delivery_button.disabled = saves.blocked or not farm.order_ready()
+		delivery_button.text = "배송 보내기 · " + _money(farm.order_reward(farm.data.farm_ms + Automation.SHIPPING_MS) - Automation.SHIPPING_FEE) + " 정산"
+	delivery_button.disabled = saves.blocked or not farm.can_send_order()
 	cancel_button.visible = not active.is_empty()
 	cancel_button.disabled = saves.blocked
 	for index in range(offer_views.size()):

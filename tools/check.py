@@ -15,10 +15,11 @@ steps = [
     ("import", ["--editor", "--import", "--quit"]),
     ("system", ["--script", "res://tests/farm_test.gd"]),
     ("orders", ["--script", "res://tests/orders_test.gd"]),
+    ("automation", ["--script", "res://tests/automation_test.gd"]),
     ("play", ["--script", "res://tests/playtest.gd", "--", "--dev"]),
 ]
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("scope", nargs="?", choices=["all", "import", "system", "orders", "play"], default="all")
+parser.add_argument("scope", nargs="?", choices=["all", "import", "system", "orders", "automation", "play"], default="all")
 scope = parser.parse_args().scope
 for name, args in steps:
     if scope != "all" and name != scope:

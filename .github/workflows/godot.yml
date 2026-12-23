@@ -26,7 +26,5 @@ jobs:
           echo "$RUNNER_TEMP/godot-bin" >> "$GITHUB_PATH"
       - name: Import, test, and launch
         run: |
-          godot --headless --editor --import --quit
-          godot --headless --script res://tests/farm_test.gd
+          python3 tools/check.py
           godot --headless --quit-after 3
-          godot --headless --script res://tests/playtest.gd -- --dev

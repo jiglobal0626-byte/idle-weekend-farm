@@ -140,17 +140,20 @@ func _play() -> void:
 	screen._open_page(4)
 	screen.offer_views[0].button.pressed.emit()
 	expect(screen.farm.data.order.get("index", -1) == 0 and not screen.delivery_button.disabled, "offer button accepts the chosen ready contract")
-	var reward: int = screen.farm.order_reward()
+	var reward: int = screen.farm.order_reward(screen.farm.data.farm_ms + 20000) - 150
 	var cash: int = screen.farm.data.cash
 	var inventory: Dictionary = screen.farm.data.produce.duplicate(true)
 	var delivery_storage = screen.saves
 	screen.saves = RefusingSave.new()
 	screen.delivery_button.pressed.emit()
-	expect(screen.farm.data.cash == cash and screen.farm.data.produce == inventory and not screen.farm.data.order.is_empty(), "failed delivery save rolls back stock, cash and contract")
+	expect(screen.farm.data.cash == cash and screen.farm.data.produce == inventory and screen.farm.data.shipment.is_empty() and not screen.farm.data.order.is_empty(), "failed delivery save rolls back stock, cash and contract")
 	screen.saves = delivery_storage
 	screen.delivery_button.pressed.emit()
 	screen.delivery_button.pressed.emit()
-	expect(screen.farm.data.orders_done == 1 and screen.farm.data.cash == cash + reward, "delivery button settles once after successful save")
+	expect(screen.farm.data.orders_done == 0 and screen.farm.data.cash == cash and not screen.farm.data.shipment.is_empty(), "dispatch reserves stock without paying before arrival")
+	screen.farm.advance(20000, screen.clock.wall_ms)
+	screen.farm.advance(0, screen.clock.wall_ms)
+	expect(screen.farm.data.orders_done == 1 and screen.farm.data.cash == cash + reward, "arrival pays once including delivery fee")
 	screen.offer_views[1].button.pressed.emit()
 	expect(screen.farm.data.order.get("index", -1) == 1, "each offer button captures its own contract index")
 	screen.cancel_button.pressed.emit()
@@ -158,6 +161,18 @@ func _play() -> void:
 	_close(screen)
 	screen = _open()
 	expect(screen.farm.data.orders_done == 1 and screen.farm.data.order.is_empty(), "completed delivery persists across scene reload")
+	screen.farm.data.cash = 100000
+	screen._open_page(3)
+	screen.packhouse_button.pressed.emit()
+	expect(screen.farm.data.packhouse and screen.farm.data.cash == 82000, "management button installs packing facility once")
+	screen.auto_sell_button.pressed.emit()
+	screen.auto_ship_button.pressed.emit()
+	screen.auto_crop_picker.item_selected.emit(1)
+	expect(screen.farm.data.auto_sell and screen.farm.data.auto_ship and screen.farm.data.auto_crop == &"lettuce", "management controls enable employee crop plan and sales/shipping switches")
+	_close(screen)
+	screen = _open()
+	screen._open_page(3)
+	expect(screen.auto_crop_picker.selected == 1 and screen.farm.data.auto_sell and screen.farm.data.auto_ship, "saved automation switches and crop plan restore in the interface")
 	_close(screen)
 	for file in ["farm-0.save", "farm-1.save"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(test_path.path_join(file)))
