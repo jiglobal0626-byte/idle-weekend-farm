@@ -1,0 +1,32 @@
+name: Check itch.io visibility
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/itch-status.yml]
+permissions:
+  contents: read
+jobs:
+  visibility:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Check project settings without uploading
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        run: |
+          python3 - <<'PY'
+          import os
+          from tools.itch_deploy import request_json
+          games = request_json("https://api.itch.io/profile/games", os.environ["BUTLER_API_KEY"])["games"]
+          game = next(g for g in games if g["id"] == 5714791)
+          for key in ("published", "classification", "type", "has_demo", "can_be_bought", "in_press_system"):
+              print("ITCH_" + key.upper(), game.get(key))
+          print("ITCH_URL_MATCH", game.get("url", "").rstrip("/") == "https://weekendvi.itch.io/idle-weekend-farm")
+          PY
+      - name: Check public browser embed
+        run: |
+          curl -fsSL --max-time 30 https://weekendvi.itch.io/idle-weekend-farm -o page.html
+          grep -Eq 'html-classic.itch.zone|data-iframe|ViewHtmlGame' page.html
