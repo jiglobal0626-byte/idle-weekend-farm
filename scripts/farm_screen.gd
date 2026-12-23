@@ -296,11 +296,11 @@ func _shop_page() -> void:
 		_label(heading, spec.name, 18, INK).size_flags_horizontal = SIZE_EXPAND_FILL
 		var stock := _label(heading, "", 13, MUTED)
 		var details := _row(card, 8)
-		var description := _label(details, "%d분 · 수확 %d개\n판매가 %s/개" % [spec.minutes, spec.yield, _money(spec.price)], 13, MUTED)
+		var description := _label(details, "%s · 수확 %d개\n판매가 %s/개" % [_duration(farm.next_growth_ms(crop)), spec.yield, _money(spec.price)], 13, MUTED)
 		description.size_flags_horizontal = SIZE_EXPAND_FILL
 		var button := _button(details, _money(spec.seed) + " 구매", true)
 		button.pressed.connect(_buy_seed.bind(crop))
-		crop_views[crop] = {"stock": stock, "action": button}
+		crop_views[crop] = {"stock": stock, "action": button, "description": description}
 
 
 func _market_page() -> void:
@@ -382,6 +382,8 @@ func _refresh() -> void:
 		1:
 			for crop in Crops.IDS:
 				crop_views[crop].stock.text = "보유 %d봉" % farm.data.seeds[crop]
+				var spec: Dictionary = Crops.DATA[crop]
+				crop_views[crop].description.text = "%s · 수확 %d개\n판매가 %s/개" % [_duration(farm.next_growth_ms(crop)), spec.yield, _money(spec.price)]
 				crop_views[crop].action.disabled = saves.blocked or farm.data.cash < Crops.DATA[crop].seed
 		2:
 			for crop in Crops.IDS:
@@ -401,7 +403,7 @@ func _refresh_plots() -> void:
 		if plot.is_empty():
 			displayed.append({"crop": &"", "progress": 0.0})
 		else:
-			var progress := 1.0 - float(farm.remaining_ms(index)) / Crops.duration_ms(plot.crop)
+			var progress := 1.0 - float(farm.remaining_ms(index)) / float(plot.growth_ms)
 			displayed.append({"crop": plot.crop, "progress": progress})
 	farm_map.set_plots(displayed, selected_plot)
 	var active: Dictionary = displayed[selected_plot]

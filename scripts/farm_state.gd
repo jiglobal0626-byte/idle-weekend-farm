@@ -21,6 +21,9 @@ func _init(saved: Dictionary, now_ms: int) -> void:
 	data = saved
 	if not data.is_empty():
 		data.merge(BUSINESS_DEFAULTS)
+		for plot in data.plots:
+			if not plot.is_empty() and not plot.has("growth_ms"):
+				plot.growth_ms = next_growth_ms(plot.crop)
 		return
 	data = {
 		"cash": OPENING_CASH,
@@ -75,6 +78,9 @@ static func is_valid(saved: Variant) -> bool:
 		if not Crops.DATA.has(plot.get("crop")) or not plot.get("planted_ms") is int \
 				or plot.planted_ms < 0 or plot.planted_ms > saved.farm_ms:
 			return false
+		var growth: Variant = plot.get("growth_ms", 1)
+		if not growth is int or growth <= 0:
+			return false
 	return true
 
 
@@ -107,15 +113,19 @@ func plant(index: int, crop: StringName) -> bool:
 	if not _has_plot(index) or not data.plots[index].is_empty() or data.seeds.get(crop, 0) < 1:
 		return false
 	data.seeds[crop] -= 1
-	data.plots[index] = {"crop": crop, "planted_ms": data.farm_ms}
+	data.plots[index] = {"crop": crop, "planted_ms": data.farm_ms, "growth_ms": next_growth_ms(crop)}
 	return true
+
+
+func next_growth_ms(crop: StringName) -> int:
+	return Crops.duration_ms(crop, data.net_sales)
 
 
 func remaining_ms(index: int) -> int:
 	var plot: Dictionary = data.plots[index]
 	if plot.is_empty():
 		return 0
-	return maxi(0, plot.planted_ms + Crops.duration_ms(plot.crop) - data.farm_ms)
+	return maxi(0, plot.planted_ms + plot.growth_ms - data.farm_ms)
 
 
 func harvest(index: int) -> bool:

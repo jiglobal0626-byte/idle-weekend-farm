@@ -1,6 +1,6 @@
 # itch.io 체험판 배포
 
-정식 출시는 iOS App Store와 Android Google Play가 목표다. itch.io는 브라우저 체험판 배포 채널이다. 현재 준비 버전은 v0.20이다.
+정식 출시는 iOS App Store와 Android Google Play가 목표다. itch.io는 브라우저 체험판 배포 채널이다. 현재 준비 버전은 v0.20.1이다.
 
 ## 패키지
 
@@ -9,15 +9,15 @@ Godot Web 프리셋은 스레드를 사용하지 않는다. index.html은 ZIP �
 ```sh
 mkdir -p build/web
 godot --headless --export-release Web build/web/index.html
-python tools/package_itch.py build/web build/IdleWeekendFarm-v0.20-itch.zip
+python tools/package_itch.py build/web build/IdleWeekendFarm-v0.20.1-itch.zip
 ```
 
 패키징 도구는 index.html과 Godot 파일 크기 정보를 검사하고 itch.io의 파일 개수·크기 제한을 검증한다.
 
 ## 게시 설정
 
-- 제목은 「직장인이지만 농부입니다 · 체험판」이다.
-- Kind of project를 HTML로 지정한다.
+- 제목은 「직농-체험판」이다.
+- Project URL은 idle-weekend-farm이다. Kind of project를 HTML로 지정한다.
 - 업로드한 ZIP의 This file will be played in the browser 항목을 선택한다.
 - PC 임베드 크기는 420 × 840이다. Click to play와 Fullscreen button을 사용한다.
 - 먼저 Draft에서 iframe 실행, 파종·성장·판매, 재접속 저장을 확인하고 공개한다.
@@ -27,12 +27,12 @@ python tools/package_itch.py build/web build/IdleWeekendFarm-v0.20-itch.zip
 
 직장에 다니면서 주말농장을 운영하는 모바일 방치형 농장 경영 게임입니다. 씨앗을 사고 작물을 재배해 판매하며 내 농지와 직원에 투자해 보세요.
 
-상추는 약 8분 뒤 수확할 수 있습니다. 자리를 비운 동안에도 작물이 자라고 월급이 쌓입니다. 첫 판매 후 경영 탭에서 대출, 농지 구매, 직원 고용을 이용할 수 있습니다.
+처음 심는 상추는 15초 뒤 수확할 수 있습니다. 판매가 쌓일수록 새 작물의 성장 시간이 늘어납니다. 자리를 비운 동안에도 작물이 자라고 월급이 쌓입니다. 첫 판매 후 경영 탭에서 대출, 농지 구매, 직원 고용을 이용할 수 있습니다.
 
-현재 체험판은 v0.20이며 그래픽과 경제 수치는 개발 중입니다. 정식 출시는 iOS와 Android를 목표로 합니다. 진행은 같은 브라우저의 저장소에 보관됩니다.
+현재 체험판은 v0.20.1이며 그래픽과 경제 수치는 개발 중입니다. 정식 출시는 iOS와 Android를 목표로 합니다. 진행은 같은 브라우저의 저장소에 보관됩니다.
 
 ## 현재 상태
 
-ZIP 생성과 로컬 Web 실행을 확인했다. 게시 계정 및 인증된 업로드 수단이 연결되지 않아 itch.io 업로드와 실제 배포 주소 검증은 대기 중이다.
+ZIP 생성과 로컬 Web 실행을 확인했다. itch.io의 기존 체험판에 올릴 v0.20.1 ZIP을 준비했다. itch.io에서 새 ZIP이 적용됐는지는 검증 대기 중이다.
 
 공식 HTML5 업로드 안내 https://itch.io/docs/creators/html5

@@ -13,6 +13,7 @@ func _initialize() -> void:
 	test_clock()
 	test_economy()
 	test_save()
+	test_growth_pacing()
 	print("%d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
 
@@ -115,7 +116,7 @@ func test_save() -> void:
 	write_fixture(path.path_join("farm-1.save"), {"version": 1, "revision": 99, "state": {}})
 	var recovery := Save.new(path)
 	expect(not recovery.read().is_empty() and recovery.recovered and not recovery.blocked, "fall back to the intact generation")
-	write_fixture(path.path_join("farm-1.save"), {"version": 3})
+	write_fixture(path.path_join("farm-1.save"), {"version": 4})
 	var future := Save.new(path)
 	future.read()
 	expect(future.blocked and not future.write(state.data), "never downgrade a future save")
@@ -140,3 +141,22 @@ func expect(condition: bool, message: String) -> void:
 	if not condition:
 		failures += 1
 		printerr("FAIL " + message)
+
+func test_growth_pacing() -> void:
+	var state := Farm.new({}, 1000)
+	expect(state.next_growth_ms(&"lettuce") == 15000 and state.next_growth_ms(&"scallion") == 45000, "every starter crop grows in under a minute")
+	for crop in [&"lettuce", &"lettuce"]:
+		state.buy(crop)
+	state.plant(0, &"lettuce")
+	state.data.net_sales = 5000
+	state.plant(1, &"lettuce")
+	expect(state.remaining_ms(0) == 15000 and state.remaining_ms(1) == 45000, "sales milestone changes new sowings only")
+	var restored := Farm.new(state.data.duplicate(true), 1000)
+	expect(restored.remaining_ms(0) == 15000, "an existing schedule survives reload")
+	var legacy := state.data.duplicate(true)
+	legacy.plots[0].erase("growth_ms")
+	expect(Farm.is_valid(legacy) and Farm.new(legacy, 1000).remaining_ms(0) == 45000, "older planted crops use the new timing on load")
+	state.data.net_sales = 20000
+	expect(state.next_growth_ms(&"lettuce") == 120000, "the middle stage lengthens sowing gradually")
+	state.data.net_sales = 60000
+	expect(state.next_growth_ms(&"scallion") == 1200000, "the later stage caps the longest crop at twenty minutes")
