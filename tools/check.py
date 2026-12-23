@@ -14,10 +14,11 @@ for key, folder in (("XDG_DATA_HOME", "data"), ("XDG_CONFIG_HOME", "config"), ("
 steps = [
     ("import", ["--editor", "--import", "--quit"]),
     ("system", ["--script", "res://tests/farm_test.gd"]),
+    ("orders", ["--script", "res://tests/orders_test.gd"]),
     ("play", ["--script", "res://tests/playtest.gd", "--", "--dev"]),
 ]
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("scope", nargs="?", choices=["all", "import", "system", "play"], default="all")
+parser.add_argument("scope", nargs="?", choices=["all", "import", "system", "orders", "play"], default="all")
 scope = parser.parse_args().scope
 for name, args in steps:
     if scope != "all" and name != scope:

@@ -5,6 +5,12 @@ const Clock = preload("res://scripts/farm_clock.gd")
 const Save = preload("res://scripts/farm_save.gd")
 const Farm = preload("res://scripts/farm_state.gd")
 
+class RefusingSave:
+	extends RefCounted
+	var blocked := false
+	func write(_state: Dictionary) -> bool:
+		return false
+
 var checks := 0
 var failures := 0
 var test_path: String
@@ -131,6 +137,27 @@ func _play() -> void:
 	screen._refresh()
 	screen.batch_harvest.pressed.emit()
 	expect(screen.farm.data.harvested > 0, "batch harvest button updates stock and goal progress")
+	screen._open_page(4)
+	screen.offer_views[0].button.pressed.emit()
+	expect(screen.farm.data.order.get("index", -1) == 0 and not screen.delivery_button.disabled, "offer button accepts the chosen ready contract")
+	var reward: int = screen.farm.order_reward()
+	var cash: int = screen.farm.data.cash
+	var inventory: Dictionary = screen.farm.data.produce.duplicate(true)
+	var delivery_storage = screen.saves
+	screen.saves = RefusingSave.new()
+	screen.delivery_button.pressed.emit()
+	expect(screen.farm.data.cash == cash and screen.farm.data.produce == inventory and not screen.farm.data.order.is_empty(), "failed delivery save rolls back stock, cash and contract")
+	screen.saves = delivery_storage
+	screen.delivery_button.pressed.emit()
+	screen.delivery_button.pressed.emit()
+	expect(screen.farm.data.orders_done == 1 and screen.farm.data.cash == cash + reward, "delivery button settles once after successful save")
+	screen.offer_views[1].button.pressed.emit()
+	expect(screen.farm.data.order.get("index", -1) == 1, "each offer button captures its own contract index")
+	screen.cancel_button.pressed.emit()
+	expect(screen.farm.data.order.is_empty() and screen.farm.data.orders_failed == 1, "cancel button releases active order")
+	_close(screen)
+	screen = _open()
+	expect(screen.farm.data.orders_done == 1 and screen.farm.data.order.is_empty(), "completed delivery persists across scene reload")
 	_close(screen)
 	for file in ["farm-0.save", "farm-1.save"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(test_path.path_join(file)))

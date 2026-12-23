@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Clock = preload("res://scripts/farm_clock.gd")
+const Orders = preload("res://scripts/farm_orders.gd")
 const Crops = preload("res://scripts/crops.gd")
 const OPENING_CASH := 24000
 const SALARY := 12000
@@ -25,6 +26,8 @@ const GOALS := [
 	{"title": "직원 고용", "hint": "경영 탭에서 내 농장 수확 직원을 고용하세요", "reward": 4000},
 ]
 
+const ORDER_DEFAULTS := {"quality_upgrade": false, "cooling_since": -1, "orders_done": 0, "orders_failed": 0}
+
 var data: Dictionary
 
 
@@ -33,6 +36,7 @@ func _init(saved: Dictionary, now_ms: int) -> void:
 	if not data.is_empty():
 		data.merge(BUSINESS_DEFAULTS)
 		data.merge(PROGRESS_DEFAULTS)
+		_init_orders()
 		for plot in data.plots:
 			if not plot.is_empty() and not plot.has("growth_ms"):
 				plot.growth_ms = next_growth_ms(plot.crop)
@@ -52,6 +56,7 @@ func _init(saved: Dictionary, now_ms: int) -> void:
 	for crop in Crops.IDS:
 		data.seeds[crop] = 0
 		data.produce[crop] = 0
+	_init_orders()
 	for index in range(INITIAL_PLOTS):
 		data.plots.append({})
 
@@ -97,10 +102,13 @@ static func is_valid(saved: Variant) -> bool:
 		if not Crops.DATA.has(plot.get("crop")) or not plot.get("planted_ms") is int \
 				or plot.planted_ms < 0 or plot.planted_ms > saved.farm_ms:
 			return false
+		var quality: Variant = plot.get("quality", 1)
+		if not quality is int or quality not in [1, 2]:
+			return false
 		var growth: Variant = plot.get("growth_ms", 1)
 		if not growth is int or growth <= 0:
 			return false
-	return true
+	return Orders.valid(saved)
 
 
 func advance(elapsed_ms: int, checkpoint_ms: int) -> int:
@@ -111,9 +119,10 @@ func advance(elapsed_ms: int, checkpoint_ms: int) -> int:
 	var pay: int = (periods - data.salary_periods) * SALARY
 	data.salary_periods = periods
 	data.cash += pay
+	_expire_order()
 	if data.employee:
 		for index in range(rented_count(), data.plots.size()):
-			harvest(index)
+			harvest(index, true)
 	return pay
 
 
@@ -133,7 +142,7 @@ func plant(index: int, crop: StringName) -> bool:
 		return false
 	data.sown += 1
 	data.seeds[crop] -= 1
-	data.plots[index] = {"crop": crop, "planted_ms": data.farm_ms, "growth_ms": next_growth_ms(crop)}
+	data.plots[index] = {"crop": crop, "planted_ms": data.farm_ms, "growth_ms": next_growth_ms(crop), "quality": 2 if data.quality_upgrade else 1}
 	return true
 
 
@@ -148,10 +157,13 @@ func remaining_ms(index: int) -> int:
 	return maxi(0, plot.planted_ms + plot.growth_ms - data.farm_ms)
 
 
-func harvest(index: int) -> bool:
+func harvest(index: int, automatic := false) -> bool:
 	if not _has_plot(index) or data.plots[index].is_empty() or remaining_ms(index) > 0:
 		return false
 	var crop: StringName = data.plots[index].crop
+	var plot: Dictionary = data.plots[index]
+	var picked_ms: int = plot.planted_ms + plot.growth_ms if automatic else data.farm_ms
+	data.batches[crop].append({"quantity": Crops.DATA[crop].yield, "harvest_ms": picked_ms, "quality": plot.get("quality", 1)})
 	data.harvested += Crops.DATA[crop].yield
 	data.produce[crop] += Crops.DATA[crop].yield
 	data.plots[index] = {}
@@ -176,6 +188,7 @@ func sell(crop: StringName = &"") -> bool:
 	for id in Crops.IDS:
 		if crop == &"" or crop == id:
 			data.produce[id] = 0
+			data.batches[id] = []
 	var net := receipt.x - receipt.y
 	data.cash += net
 	data.net_sales += net
@@ -305,3 +318,131 @@ func harvest_all(start: int, count: int) -> bool:
 		if harvest(index):
 			changed = true
 	return changed
+
+
+func _init_orders() -> void:
+	data.merge(ORDER_DEFAULTS)
+	if not data.has("order"):
+		data.order = {}
+	if not data.has("batches"):
+		data.batches = {}
+		for crop in Crops.IDS:
+			data.batches[crop] = []
+			if data.produce[crop] > 0:
+				data.batches[crop].append({"quantity": data.produce[crop], "harvest_ms": data.farm_ms, "quality": 1})
+
+
+func improve_quality() -> bool:
+	if data.quality_upgrade or data.net_sales == 0 or data.cash < Orders.QUALITY_COST:
+		return false
+	data.cash -= Orders.QUALITY_COST
+	data.quality_upgrade = true
+	return true
+
+
+func buy_cooling() -> bool:
+	if data.cooling_since >= 0 or data.net_sales == 0 or data.cash < Orders.COOLING_COST:
+		return false
+	data.cash -= Orders.COOLING_COST
+	data.cooling_since = data.farm_ms
+	return true
+
+
+func order_duration(index: int) -> int:
+	var spec: Dictionary = Orders.SPECS[index]
+	return maxi(spec.minutes * 60000, next_growth_ms(spec.crop) * 2 + 60000)
+
+
+func accept_order(index: int) -> bool:
+	if index < 0 or index >= Orders.SPECS.size() or not data.order.is_empty() or data.net_sales == 0:
+		return false
+	var spec: Dictionary = Orders.SPECS[index]
+	if spec.quality == 2 and not data.quality_upgrade:
+		return false
+	data.order = {"index": index, "due_ms": data.farm_ms + order_duration(index)}
+	return true
+
+
+func _expire_order() -> void:
+	if not data.order.is_empty() and data.farm_ms >= data.order.due_ms:
+		data.orders_failed += 1
+		data.order = {}
+
+
+func eligible(crop: StringName, quality: int, freshness: int) -> int:
+	var amount := 0
+	for batch in data.batches[crop]:
+		if batch.quality >= quality and Orders.freshness(batch, data.farm_ms, data.cooling_since) >= freshness:
+			amount += batch.quantity
+	return amount
+
+
+func order_ready() -> bool:
+	if data.order.is_empty() or data.farm_ms >= data.order.due_ms:
+		return false
+	var spec: Dictionary = Orders.SPECS[data.order.index]
+	return eligible(spec.crop, spec.quality, spec.freshness) >= spec.quantity
+
+
+func order_base(index: int) -> int:
+	var spec: Dictionary = Orders.SPECS[index]
+	return int((Crops.DATA[spec.crop].price - Crops.unit_fee(spec.crop)) * spec.quantity * 125 / 100)
+
+
+func order_bonus() -> bool:
+	if data.order.is_empty():
+		return false
+	var spec: Dictionary = Orders.SPECS[data.order.index]
+	return eligible(spec.crop, 2, 90) >= spec.quantity
+
+
+func order_reward() -> int:
+	if data.order.is_empty():
+		return 0
+	var base := order_base(data.order.index)
+	return base + int(base / 5) if order_bonus() else base
+
+
+func deliver_order() -> bool:
+	if not order_ready():
+		return false
+	var spec: Dictionary = Orders.SPECS[data.order.index]
+	var reward := order_reward()
+	var quality: int = 2 if order_bonus() else spec.quality
+	var freshness: int = 90 if order_bonus() else spec.freshness
+	var remaining: int = spec.quantity
+	for batch in data.batches[spec.crop]:
+		if batch.quality < quality or Orders.freshness(batch, data.farm_ms, data.cooling_since) < freshness:
+			continue
+		var used := mini(remaining, batch.quantity)
+		batch.quantity -= used
+		remaining -= used
+		if remaining == 0:
+			break
+	data.batches[spec.crop] = data.batches[spec.crop].filter(func(batch: Dictionary) -> bool: return batch.quantity > 0)
+	data.produce[spec.crop] -= spec.quantity
+	data.cash += reward
+	data.net_sales += reward
+	data.orders_done += 1
+	data.order = {}
+	return true
+
+
+func cancel_order() -> bool:
+	if data.order.is_empty():
+		return false
+	data.order = {}
+	data.orders_failed += 1
+	return true
+
+
+func stock_description(crop: StringName) -> String:
+	if data.produce[crop] == 0:
+		return "0개 보유"
+	var fresh := 100
+	var premium := 0
+	for batch in data.batches[crop]:
+		fresh = mini(fresh, Orders.freshness(batch, data.farm_ms, data.cooling_since))
+		if batch.quality == 2:
+			premium += batch.quantity
+	return "%d개 · 우수 %d개\n최저 신선도 %d%%" % [data.produce[crop], premium, fresh]

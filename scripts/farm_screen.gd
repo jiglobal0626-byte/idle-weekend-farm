@@ -4,6 +4,7 @@ const FarmMap = preload("res://scripts/farm_map.gd")
 const Clock = preload("res://scripts/farm_clock.gd")
 const Crops = preload("res://scripts/crops.gd")
 const Farm = preload("res://scripts/farm_state.gd")
+const Orders = preload("res://scripts/farm_orders.gd")
 const Save = preload("res://scripts/farm_save.gd")
 const FONT = preload("res://assets/WeekendSans.otf")
 
@@ -15,7 +16,7 @@ const CARD := Color("#fffdf5")
 const WHITE := Color("#fffdf4")
 const LINE := Color("#dedfcd")
 const SAVE_INTERVAL_MS := 10000
-const TAB_NAMES := ["농장", "씨앗 가게", "판매소", "경영"]
+const TAB_NAMES := ["농장", "씨앗 가게", "판매소", "경영", "납품"]
 
 var farm
 var saves
@@ -28,6 +29,12 @@ var paused := false
 var last_save_tick := 0
 var last_refresh_tick := 0
 var farm_map
+var quality_button: Button
+var cooling_button: Button
+var order_text: Label
+var delivery_button: Button
+var cancel_button: Button
+var offer_views: Array[Dictionary] = []
 var goal_text: Label
 var goal_button: Button
 var batch_plant: Button
@@ -249,6 +256,7 @@ func _open_page(index: int, reset_scroll := true) -> void:
 		1: _shop_page()
 		2: _market_page()
 		3: _business_page()
+		4: _orders_page()
 	if reset_scroll:
 		scroll.set_deferred("scroll_vertical", 0)
 	_refresh()
@@ -380,6 +388,19 @@ func _business_page() -> void:
 		_act(farm.hire, "농장 직원 고용", "고용 조건을 확인해 주세요.")
 	)
 
+	var facilities := _card(content, 10)
+	_label(facilities, "납품 준비", 18, INK)
+	var help := _label(facilities, "품질 관리는 새로 심는 작물을 우수 등급으로 키워요. 냉장고는 구매 이후 신선도 감소를 절반으로 줄여요.", 13, MUTED)
+	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	quality_button = _button(facilities, "")
+	quality_button.pressed.connect(func() -> void:
+		_act(farm.improve_quality, "앞으로 심는 작물은 우수 등급이에요.", "첫 판매 후 구매할 수 있어요.")
+	)
+	cooling_button = _button(facilities, "")
+	cooling_button.pressed.connect(func() -> void:
+		_act(farm.buy_cooling, "냉장 보관 시작 · 신선도가 천천히 줄어요.", "첫 판매 후 구매할 수 있어요.")
+	)
+
 
 func _refresh_business() -> void:
 	business_status.text = "첫 판매 후 이용 가능" if farm.data.net_sales == 0 else "대출 잔액 " + _money(farm.data.debt)
@@ -392,6 +413,62 @@ func _refresh_business() -> void:
 	land_button.disabled = saves.blocked or farm.data.land_owned or farm.data.net_sales == 0 or farm.data.cash < Farm.LAND_PRICE
 	hire_button.text = "직원 근무 중" if farm.data.employee else "직원 고용 · " + _money(Farm.HIRE_COST)
 	hire_button.disabled = saves.blocked or not farm.data.land_owned or farm.data.employee or farm.data.cash < Farm.HIRE_COST
+
+	quality_button.text = "품질 관리 적용 중" if farm.data.quality_upgrade else "품질 관리 · " + _money(Orders.QUALITY_COST)
+	quality_button.disabled = saves.blocked or farm.data.quality_upgrade or farm.data.net_sales == 0 or farm.data.cash < Orders.QUALITY_COST
+	cooling_button.text = "냉장 보관 중" if farm.data.cooling_since >= 0 else "냉장고 · " + _money(Orders.COOLING_COST)
+	cooling_button.disabled = saves.blocked or farm.data.cooling_since >= 0 or farm.data.net_sales == 0 or farm.data.cash < Orders.COOLING_COST
+
+
+func _orders_page() -> void:
+	_label(content, "거래처 납품", 21, INK)
+	var help := _label(content, "한 번에 계약 하나 · 첫 판매 후 시작\n우수 등급 + 신선도 90% 이상이면 보너스 20%", 13, MUTED)
+	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var active := _card(content, 10)
+	order_text = _label(active, "", 14, INK)
+	order_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	delivery_button = _button(active, "", true)
+	delivery_button.pressed.connect(func() -> void:
+		var reward: int = farm.order_reward()
+		_act(farm.deliver_order, "납품 완료 · 정산 " + _money(reward), "수량·품질·신선도·기한을 확인해 주세요.")
+	)
+	cancel_button = _button(active, "계약 포기 · 위약금 없음")
+	cancel_button.pressed.connect(func() -> void:
+		_act(farm.cancel_order, "계약을 포기했어요. 새 거래를 선택할 수 있어요.", "진행 중인 계약이 없어요.")
+	)
+	offer_views.clear()
+	for index in range(Orders.SPECS.size()):
+		var spec: Dictionary = Orders.SPECS[index]
+		var card := _card(content, 10)
+		_label(card, spec.client, 17, INK)
+		var description := _label(card, "", 13, MUTED)
+		description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var button := _button(card, "계약 수락")
+		button.pressed.connect(func() -> void:
+			_act(farm.accept_order.bind(index), "계약 시작 · 기한 내에 납품하세요.", "진행 중인 계약이나 품질 조건을 확인해 주세요.")
+		)
+		offer_views.append({"text": description, "button": button})
+
+
+func _refresh_orders() -> void:
+	var active: Dictionary = farm.data.order
+	if active.is_empty():
+		order_text.text = "진행 중인 계약 없음\n완료 %d건 · 만료/포기 %d건" % [farm.data.orders_done, farm.data.orders_failed]
+		delivery_button.text = "아래 거래처에서 계약을 선택하세요"
+	else:
+		var spec: Dictionary = Orders.SPECS[active.index]
+		var available: int = farm.eligible(spec.crop, spec.quality, spec.freshness)
+		order_text.text = "%s · %s %d개\n조건 충족 %d/%d개 · %s 등급 · 신선도 %d%% 이상\n마감까지 %s" % [spec.client, Crops.DATA[spec.crop].name, spec.quantity, mini(available, spec.quantity), spec.quantity, "우수" if spec.quality == 2 else "일반", spec.freshness, _duration(maxi(0, active.due_ms - farm.data.farm_ms))]
+		delivery_button.text = "납품 · " + _money(farm.order_reward()) + (" · 보너스 포함" if farm.order_bonus() else "")
+	delivery_button.disabled = saves.blocked or not farm.order_ready()
+	cancel_button.visible = not active.is_empty()
+	cancel_button.disabled = saves.blocked
+	for index in range(offer_views.size()):
+		var spec: Dictionary = Orders.SPECS[index]
+		offer_views[index].text.text = "%s %d개 · %s 등급 · 신선도 %d%% 이상\n기한 %s · 기본 정산 %s" % [Crops.DATA[spec.crop].name, spec.quantity, "우수" if spec.quality == 2 else "일반", spec.freshness, _duration(farm.order_duration(index)), _money(farm.order_base(index))]
+		var locked: bool = spec.quality == 2 and not farm.data.quality_upgrade
+		offer_views[index].button.text = "경영 탭에서 품질 관리 필요" if locked else ("첫 판매 후 가능" if farm.data.net_sales == 0 else "계약 수락")
+		offer_views[index].button.disabled = saves.blocked or not active.is_empty() or farm.data.net_sales == 0 or locked
 
 
 func _refresh() -> void:
@@ -423,13 +500,14 @@ func _refresh() -> void:
 				crop_views[crop].action.disabled = saves.blocked or farm.data.cash < Crops.DATA[crop].seed
 		2:
 			for crop in Crops.IDS:
-				crop_views[crop].stock.text = "%d개 보유" % farm.data.produce[crop]
+				crop_views[crop].stock.text = farm.stock_description(crop)
 				crop_views[crop].action.disabled = saves.blocked or farm.data.produce[crop] == 0
 			var quote: Vector2i = farm.quote()
 			receipt_label.text = "판매액 %s   ·   관리비 −%s" % [_money(quote.x), _money(quote.y)]
 			sale_button.text = "모두 판매 · " + _money(quote.x - quote.y)
 			sale_button.disabled = saves.blocked or quote.x == 0
 		3: _refresh_business()
+		4: _refresh_orders()
 
 
 func _refresh_plots() -> void:
