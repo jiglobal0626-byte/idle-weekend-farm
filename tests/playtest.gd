@@ -38,6 +38,9 @@ func _play() -> void:
 			visited = screen.farm_map.worker_plot == 0
 			break
 	expect(visited and screen.farm_map.worker_pos.distance_to(start_position) > 20.0, "manager walks to the growing field and waters it")
+	for step in range(40):
+		screen.farm_map.advance_worker(0.05)
+	expect(screen.farm_map.worker_plot == 1 and not screen.farm_map.watering, "after watering, the manager resumes patrolling the next field")
 	expect(screen.farm.data.cash == 23200 and screen.farm.data.produce[&"lettuce"] == 0, "animation does not create a transaction or harvest automatically")
 	_close(screen)
 

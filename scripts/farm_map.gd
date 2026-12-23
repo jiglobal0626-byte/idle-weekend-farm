@@ -35,13 +35,22 @@ func set_plots(values: Array[Dictionary], selected: int) -> void:
 	var count_changed := plots.size() != values.size()
 	if plots == values and selected_plot == selected:
 		return
+	var planted := -1
+	for index in range(values.size()):
+		var was_empty: bool = index >= plots.size() or plots[index].crop == &""
+		if was_empty and values[index].crop != &"" and values[index].progress < 1.0:
+			planted = index
+			break
 	plots = values
 	selected_plot = selected
 	if count_changed:
 		_create_plot_buttons()
+	if count_changed or planted >= 0:
 		worker_plot = -1
 		_waypoints.clear()
 		_stop_time = 0.0
+	if planted >= 0:
+		_next_visit = planted
 	for index in range(plot_buttons.size()):
 		var plot := plots[index]
 		var description := "빈 밭" if plot.crop == &"" else Crops.DATA[plot.crop].name as String
@@ -82,15 +91,8 @@ func advance_worker(delta: float) -> void:
 
 
 func _plan_visit() -> void:
-	var growing: Array[int] = []
-	for index in range(plots.size()):
-		if plots[index].crop != &"" and plots[index].progress < 1.0:
-			growing.append(index)
-	if growing.is_empty():
-		worker_plot = _next_visit % plots.size()
-	else:
-		worker_plot = growing[_next_visit % growing.size()]
-	_next_visit += 1
+	worker_plot = _next_visit % plots.size()
+	_next_visit = (worker_plot + 1) % plots.size()
 	var field := _plot_rect(worker_plot)
 	var visit_y := field.get_center().y + 10.0
 	var visit_x := 183.0 if worker_plot % 2 == 0 else 217.0
