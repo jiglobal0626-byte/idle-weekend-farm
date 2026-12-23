@@ -1,7 +1,7 @@
 extends RefCounted
 
 const State = preload("res://scripts/farm_state.gd")
-const VERSION := 1
+const VERSION := 2
 
 var directory: String
 var active_slot := -1
@@ -67,6 +67,6 @@ func _slot_path(slot: int) -> String:
 
 
 func _valid_entry(entry: Variant) -> bool:
-	return entry is Dictionary and entry.get("version") == VERSION \
+	return entry is Dictionary and entry.get("version") in [1, VERSION] \
 		and entry.get("revision") is int and entry.revision > 0 \
 		and State.is_valid(entry.get("state"))

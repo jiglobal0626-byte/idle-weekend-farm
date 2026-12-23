@@ -15,7 +15,7 @@ const CARD := Color("#fffdf5")
 const WHITE := Color("#fffdf4")
 const LINE := Color("#dedfcd")
 const SAVE_INTERVAL_MS := 10000
-const TAB_NAMES := ["농장", "씨앗 가게", "판매소"]
+const TAB_NAMES := ["농장", "씨앗 가게", "판매소", "경영"]
 
 var farm
 var saves
@@ -29,6 +29,12 @@ var last_save_tick := 0
 var last_refresh_tick := 0
 var farm_map
 var selected_plot := 0
+var owned_view := false
+var business_status: Label
+var loan_button: Button
+var repay_button: Button
+var land_button: Button
+var hire_button: Button
 var plot_title: Label
 var plot_timing: Label
 var plot_action: Button
@@ -226,6 +232,7 @@ func _open_page(index: int, reset_scroll := true) -> void:
 		0: _farm_page()
 		1: _shop_page()
 		2: _market_page()
+		3: _business_page()
 	if reset_scroll:
 		scroll.set_deferred("scroll_vertical", 0)
 	_refresh()
@@ -233,8 +240,16 @@ func _open_page(index: int, reset_scroll := true) -> void:
 
 func _farm_page() -> void:
 	var heading := _row(content, 8)
-	_label(heading, "주말농장", 21, INK).size_flags_horizontal = SIZE_EXPAND_FILL
-	_label(heading, "밭을 눌러 선택", 13, MUTED).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_label(heading, "내 농장" if owned_view else "주말농장", 21, INK).size_flags_horizontal = SIZE_EXPAND_FILL
+	if farm.data.land_owned:
+		var switch := _button(heading, "주말농장" if owned_view else "내 농장")
+		switch.pressed.connect(func() -> void:
+			owned_view = not owned_view
+			selected_plot = 0
+			_open_page(0)
+		)
+	else:
+		_label(heading, "밭을 눌러 선택", 13, MUTED).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	farm_map = FarmMap.new()
 	farm_map.custom_minimum_size.y = 406
 	farm_map.plot_selected.connect(_select_plot)
@@ -260,9 +275,10 @@ func _farm_page() -> void:
 		_refresh()
 	)
 	plot_action = _button(inspector, "")
-	plot_action.pressed.connect(func() -> void: _plot_action(selected_plot))
+	plot_action.pressed.connect(func() -> void: _plot_action(_plot_offset() + selected_plot))
 	rent_button = _button(content, "")
 	rent_button.pressed.connect(_rent_plot)
+	rent_button.visible = not owned_view
 
 
 func _select_plot(index: int) -> void:
@@ -305,6 +321,53 @@ func _market_page() -> void:
 	sale_button.pressed.connect(_sell.bind(&""))
 
 
+func _plot_offset() -> int:
+	return farm.rented_count() if owned_view else 0
+
+
+func _business_page() -> void:
+	_label(content, "농장 경영", 21, INK)
+	business_status = _label(content, "", 14, MUTED)
+	business_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var banking := _card(content, 12)
+	_label(banking, "농장 대출", 18, INK)
+	loan_button = _button(banking, "대출 " + _money(Farm.LOAN), true)
+	loan_button.pressed.connect(func() -> void:
+		_act(farm.borrow, "대출금 입금", "첫 판매 후 한 번 대출할 수 있어요.")
+	)
+	repay_button = _button(banking, "")
+	repay_button.pressed.connect(func() -> void:
+		_act(farm.repay, "대출 상환 완료", "상환 조건을 확인해 주세요.")
+	)
+	var property := _card(content, 12)
+	_label(property, "독립 농장", 18, INK)
+	land_button = _button(property, "", true)
+	land_button.pressed.connect(func() -> void:
+		if _act(farm.buy_land, "내 농지 2구역 구매", "농지 구매 조건을 확인해 주세요."):
+			owned_view = true
+			selected_plot = 0
+			_open_page(0)
+	)
+	_label(property, "직원이 내 농장의 익은 작물을 자동 수확해요.", 13, MUTED)
+	hire_button = _button(property, "")
+	hire_button.pressed.connect(func() -> void:
+		_act(farm.hire, "농장 직원 고용", "고용 조건을 확인해 주세요.")
+	)
+
+
+func _refresh_business() -> void:
+	business_status.text = "첫 판매 후 이용 가능" if farm.data.net_sales == 0 else "대출 잔액 " + _money(farm.data.debt)
+	loan_button.disabled = saves.blocked or farm.data.loan_used or farm.data.net_sales == 0
+	loan_button.text = "대출 이용 완료" if farm.data.loan_used else "대출 %s · 총 상환 %s" % [_money(Farm.LOAN), _money(Farm.LOAN_DUE)]
+	var amount: int = farm.repayment()
+	repay_button.text = "상환 " + _money(amount)
+	repay_button.disabled = saves.blocked or amount == 0 or farm.data.cash < amount
+	land_button.text = "내 농지 2구역 보유" if farm.data.land_owned else "농지 2구역 구매 · " + _money(Farm.LAND_PRICE)
+	land_button.disabled = saves.blocked or farm.data.land_owned or farm.data.net_sales == 0 or farm.data.cash < Farm.LAND_PRICE
+	hire_button.text = "직원 근무 중" if farm.data.employee else "직원 고용 · " + _money(Farm.HIRE_COST)
+	hire_button.disabled = saves.blocked or not farm.data.land_owned or farm.data.employee or farm.data.cash < Farm.HIRE_COST
+
+
 func _refresh() -> void:
 	var game_ms: int = farm.data.farm_ms
 	@warning_ignore("integer_division")
@@ -328,11 +391,12 @@ func _refresh() -> void:
 			receipt_label.text = "판매액 %s   ·   관리비 −%s" % [_money(quote.x), _money(quote.y)]
 			sale_button.text = "모두 판매 · " + _money(quote.x - quote.y)
 			sale_button.disabled = saves.blocked or quote.x == 0
+		3: _refresh_business()
 
 
 func _refresh_plots() -> void:
 	var displayed: Array[Dictionary] = []
-	for index in range(farm.data.plots.size()):
+	for index in range(_plot_offset(), farm.data.plots.size() if owned_view else farm.rented_count()):
 		var plot: Dictionary = farm.data.plots[index]
 		if plot.is_empty():
 			displayed.append({"crop": &"", "progress": 0.0})
@@ -354,7 +418,7 @@ func _refresh_plots() -> void:
 	else:
 		var crop_data: Dictionary = Crops.DATA[active.crop]
 		plot_title.text = "%d번 밭 · %s" % [selected_plot + 1, crop_data.name]
-		plot_timing.text = "수확 가능 · %d개" % crop_data.yield if ready else _duration(farm.remaining_ms(selected_plot)) + " 남음"
+		plot_timing.text = "수확 가능 · %d개" % crop_data.yield if ready else _duration(farm.remaining_ms(_plot_offset() + selected_plot)) + " 남음"
 		plot_action.text = "수확" if ready else "자라는 중"
 		_paint_button(plot_action, ready)
 
@@ -389,7 +453,7 @@ func _sell(crop: StringName) -> void:
 
 func _rent_plot() -> void:
 	if _act(farm.rent, "새 밭을 임대했어요.", "밭 임대 조건을 확인해 주세요."):
-		_select_plot(farm.data.plots.size() - 1)
+		_select_plot(farm.rented_count() - 1)
 		scroll.ensure_control_visible(plot_action)
 
 

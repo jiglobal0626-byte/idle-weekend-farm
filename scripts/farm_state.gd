@@ -7,12 +7,20 @@ const SALARY := 12000
 const INITIAL_PLOTS := 4
 const RENT_PRICES := [6500, 11000, 17000, 24000]
 
+const LOAN := 30000
+const LOAN_DUE := 33000
+const LAND_PRICE := 48000
+const HIRE_COST := 8500
+const OWNED_PLOTS := 2
+const BUSINESS_DEFAULTS := {"loan_used": false, "debt": 0, "land_owned": false, "employee": false}
+
 var data: Dictionary
 
 
 func _init(saved: Dictionary, now_ms: int) -> void:
 	data = saved
 	if not data.is_empty():
+		data.merge(BUSINESS_DEFAULTS)
 		return
 	data = {
 		"cash": OPENING_CASH,
@@ -24,6 +32,7 @@ func _init(saved: Dictionary, now_ms: int) -> void:
 		"produce": {},
 		"plots": [],
 	}
+	data.merge(BUSINESS_DEFAULTS)
 	for crop in Crops.IDS:
 		data.seeds[crop] = 0
 		data.produce[crop] = 0
@@ -46,8 +55,17 @@ static func is_valid(saved: Variant) -> bool:
 		for crop in Crops.IDS:
 			if not saved[field].get(crop) is int or saved[field][crop] < 0:
 				return false
-	if not saved.get("plots") is Array or saved.plots.size() < INITIAL_PLOTS \
-			or saved.plots.size() > INITIAL_PLOTS + RENT_PRICES.size():
+	for flag in ["loan_used", "land_owned", "employee"]:
+		if not saved.get(flag, false) is bool:
+			return false
+	var debt: Variant = saved.get("debt", 0)
+	if not debt is int or debt < 0 or debt > LOAN_DUE:
+		return false
+	if (debt > 0 and not saved.get("loan_used", false)) or (saved.get("employee", false) and not saved.get("land_owned", false)):
+		return false
+	var owned := OWNED_PLOTS if saved.get("land_owned", false) else 0
+	if not saved.get("plots") is Array or saved.plots.size() < INITIAL_PLOTS + owned \
+			or saved.plots.size() > INITIAL_PLOTS + RENT_PRICES.size() + owned:
 		return false
 	for plot in saved.plots:
 		if not plot is Dictionary:
@@ -68,6 +86,9 @@ func advance(elapsed_ms: int, checkpoint_ms: int) -> int:
 	var pay: int = (periods - data.salary_periods) * SALARY
 	data.salary_periods = periods
 	data.cash += pay
+	if data.employee:
+		for index in range(rented_count(), data.plots.size()):
+			harvest(index)
 	return pay
 
 
@@ -131,7 +152,7 @@ func sell(crop: StringName = &"") -> bool:
 
 
 func next_rent() -> int:
-	var rented: int = data.plots.size() - INITIAL_PLOTS
+	var rented := rented_count() - INITIAL_PLOTS
 	return RENT_PRICES[rented] if rented < RENT_PRICES.size() else 0
 
 
@@ -140,9 +161,53 @@ func rent() -> bool:
 	if price == 0 or data.net_sales == 0 or data.cash < price:
 		return false
 	data.cash -= price
-	data.plots.append({})
+	data.plots.insert(rented_count(), {})
 	return true
 
 
 func _has_plot(index: int) -> bool:
 	return index >= 0 and index < data.plots.size()
+
+
+func rented_count() -> int:
+	return data.plots.size() - (OWNED_PLOTS if data.land_owned else 0)
+
+
+func borrow() -> bool:
+	if data.loan_used or data.net_sales == 0:
+		return false
+	data.loan_used = true
+	data.debt = LOAN_DUE
+	data.cash += LOAN
+	return true
+
+
+func repayment() -> int:
+	return mini(5000, data.debt)
+
+
+func repay() -> bool:
+	var amount := repayment()
+	if amount <= 0 or data.cash < amount:
+		return false
+	data.cash -= amount
+	data.debt -= amount
+	return true
+
+
+func buy_land() -> bool:
+	if data.land_owned or data.net_sales == 0 or data.cash < LAND_PRICE:
+		return false
+	data.cash -= LAND_PRICE
+	data.land_owned = true
+	for index in range(OWNED_PLOTS):
+		data.plots.append({})
+	return true
+
+
+func hire() -> bool:
+	if not data.land_owned or data.employee or data.cash < HIRE_COST:
+		return false
+	data.cash -= HIRE_COST
+	data.employee = true
+	return true
