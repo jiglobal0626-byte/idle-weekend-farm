@@ -9,13 +9,13 @@ const Orders = preload("res://scripts/farm_orders.gd")
 const Save = preload("res://scripts/farm_save.gd")
 const FONT = preload("res://assets/WeekendSans.otf")
 
-const INK := Color("#263e32")
-const MUTED := Color("#5a6857")
-const GREEN := Color("#32634e")
-const PAPER := Color("#f7f5ea")
-const CARD := Color("#fffdf5")
+const INK := Color("#403428")
+const MUTED := Color("#78624d")
+const GREEN := Color("#287454")
+const PAPER := Color("#fff2d6")
+const CARD := Color("#fffbee")
 const WHITE := Color("#fffdf4")
-const LINE := Color("#dedfcd")
+const LINE := Color("#ebcfa0")
 const SAVE_INTERVAL_MS := 10000
 const TAB_NAMES := ["농장", "씨앗 가게", "판매소", "경영", "납품"]
 
@@ -193,25 +193,24 @@ func _build() -> void:
 	)
 	layout.custom_minimum_size = Vector2(minf(size.x - 20, 500), size.y - 20)
 
-	var header := PanelContainer.new()
-	header.custom_minimum_size.y = 45
-	header.add_theme_stylebox_override("panel", _box(INK, 12))
-	layout.add_child(header)
-	var title := _label(header, "직장인이지만 농부입니다", 18, WHITE)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-
-	var stats := _row(layout, 8)
-	var account := _stat(stats, "보유 자금")
-	wallet = _label(account, "", 23, INK)
-	var calendar := _stat(stats, "다음 월급 " + _money(Farm.SALARY))
-	day_clock = _label(calendar, "", 15, INK)
+	var stats := _row(layout, 12)
+	var balance := _card(stats, 6)
+	balance.get_parent().get_parent().size_flags_horizontal = SIZE_EXPAND_FILL
+	var account := _row(balance, 6)
+	_badge(account, 9, 30)
+	wallet = _label(account, "", 21, INK)
+	wallet.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var calendar := _column(stats, 0)
+	day_clock = _label(calendar, "", 14, INK)
 	salary_eta = _label(calendar, "", 12, MUTED)
 
-	var goal_card := _card(layout, 6)
+	var goal_card := _row(_card(layout, 6), 4)
 	goal_text = _label(goal_card, "", 13, INK)
+	goal_text.size_flags_horizontal = SIZE_EXPAND_FILL
+	goal_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	goal_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	goal_button = _button(goal_card, "")
-	goal_button.custom_minimum_size.y = 38
+	goal_button.add_theme_font_size_override("font_size", 13)
 	goal_button.pressed.connect(func() -> void:
 		var progress: Vector2i = farm.goal_progress()
 		if progress.y > 0 and progress.x >= progress.y:
@@ -222,6 +221,12 @@ func _build() -> void:
 	var navigation := _row(layout, 6)
 	for index in range(TAB_NAMES.size()):
 		var tab := _button(navigation, TAB_NAMES[index], false)
+		tab.icon = _icon(index)
+		tab.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		tab.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		tab.add_theme_constant_override("icon_max_width", 28)
+		tab.add_theme_font_size_override("font_size", 13)
+		tab.custom_minimum_size.y = 62
 		tab.size_flags_horizontal = SIZE_EXPAND_FILL
 		tab.pressed.connect(_open_page.bind(index))
 		tabs.append(tab)
@@ -230,6 +235,7 @@ func _build() -> void:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_vertical = SIZE_EXPAND_FILL
 	scroll.follow_focus = true
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	layout.add_child(scroll)
 	content = _column(scroll, 8)
 	content.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -246,7 +252,9 @@ func _build() -> void:
 		skip.pressed.connect(_skip_day)
 	footer = _label(layout, "씨앗을 사서 빈 밭에 심어 보세요.", 13, MUTED)
 	footer.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	footer.custom_minimum_size.y = 38
+	footer.custom_minimum_size.y = 20
+	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	layout.move_child(navigation, -1)
 	footer.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 
 
@@ -279,22 +287,26 @@ func _farm_page() -> void:
 			selected_plot = 0
 			_open_page(0)
 		)
-	else:
-		_label(heading, "밭을 눌러 선택", 13, MUTED).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	var batch := _column(content, 6)
-	batch_plant = _button(batch, "")
+	rent_button = _button(heading, "")
+	rent_button.add_theme_font_size_override("font_size", 13)
+	rent_button.pressed.connect(_rent_plot)
+	var batch := _row(content, 6)
+	batch_plant = _button(batch, "", true)
 	batch_plant.size_flags_horizontal = SIZE_EXPAND_FILL
 	batch_plant.pressed.connect(func() -> void:
 		_act(farm.sow_all.bind(selected, _plot_offset(), farm_map.plots.size()), "빈 밭에 씨앗을 심었어요.", "씨앗이나 자금이 부족해요.")
 	)
 	batch_harvest = _button(batch, "익은 작물 모두 수확")
+	batch_harvest.add_theme_font_size_override("font_size", 14)
+	batch_plant.add_theme_font_size_override("font_size", 14)
 	batch_harvest.pressed.connect(func() -> void:
 		_act(farm.harvest_all.bind(_plot_offset(), farm_map.plots.size()), "익은 작물을 모두 수확했어요.", "아직 익은 작물이 없어요.")
 	)
 	farm_map = FarmMap.new()
-	farm_map.custom_minimum_size.y = 330
+	farm_map.custom_minimum_size.y = clampf(size.y - 440, 300, 450)
 	farm_map.plot_selected.connect(_select_plot)
 	content.add_child(farm_map)
+	content.move_child(batch, -1)
 
 	var inspector := _card(content, 9)
 	var crop_row := _row(inspector, 8)
@@ -306,20 +318,20 @@ func _farm_page() -> void:
 	seed_picker.custom_minimum_size = Vector2(98, 40)
 	crop_row.add_child(seed_picker)
 	_paint_button(seed_picker, false)
+	seed_picker.add_theme_constant_override("icon_max_width", 23)
 	for index in range(Crops.IDS.size()):
 		var crop: StringName = Crops.IDS[index]
-		seed_picker.add_item(Crops.DATA[crop].name)
+		seed_picker.add_icon_item(_icon(index + 5), Crops.DATA[crop].name)
+		seed_picker.get_popup().set_item_icon_max_width(index, 26)
 		if crop == selected:
 			seed_picker.select(index)
 	seed_picker.item_selected.connect(func(index: int) -> void:
 		selected = Crops.IDS[index]
 		_refresh()
 	)
-	plot_action = _button(inspector, "")
+	plot_action = _button(crop_row, "")
+	plot_action.custom_minimum_size.x = 90
 	plot_action.pressed.connect(func() -> void: _plot_action(_plot_offset() + selected_plot))
-	rent_button = _button(content, "")
-	rent_button.pressed.connect(_rent_plot)
-	rent_button.visible = not owned_view
 
 
 func _select_plot(index: int) -> void:
@@ -334,6 +346,7 @@ func _shop_page() -> void:
 		var spec: Dictionary = Crops.DATA[crop]
 		var card := _card(content, 10)
 		var heading := _row(card, 8)
+		_badge(heading, 5 + Crops.IDS.find(crop), 34)
 		_label(heading, spec.name, 18, INK).size_flags_horizontal = SIZE_EXPAND_FILL
 		var stock := _label(heading, "", 13, MUTED)
 		var details := _row(card, 8)
@@ -350,6 +363,7 @@ func _market_page() -> void:
 	for crop in Crops.IDS:
 		var card := _card(content, 9)
 		var row := _row(card, 8)
+		_badge(row, 5 + Crops.IDS.find(crop), 26)
 		_label(row, Crops.DATA[crop].name, 17, INK)
 		var stock := _label(row, "", 13, MUTED)
 		stock.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -541,13 +555,16 @@ func _refresh() -> void:
 		var progress: Vector2i = farm.goal_progress()
 		var ready := progress.x >= progress.y
 		goal_text.text = "목표 %d/%d · %s (%d/%d)\n%s" % [farm.data.goal_step + 1, Farm.GOALS.size(), goal.title, mini(progress.x, progress.y), progress.y, goal.hint]
-		goal_button.text = ("보상 받기 · " if ready else "목표로 이동 · 보상 ") + _money(goal.reward)
+		if ready:
+			goal_text.text = goal_text.text.get_slice("\n", 0)
+		goal_button.text = ("보상 받기\n" if ready else "목표로 이동\n+ ") + _money(goal.reward)
+		_paint_button(goal_button, ready)
 		goal_button.disabled = saves.blocked
 	else:
 		goal_text.text = "독립 농장 달성! 작물을 골라 농장을 키워 보세요."
 		goal_button.visible = false
 	day_clock.text = "%d일차 · %02d시" % [days + 1, hour]
-	salary_eta.text = "%s 후 입금" % _duration(Clock.PAY_PERIOD_MS - game_ms % Clock.PAY_PERIOD_MS)
+	salary_eta.text = "월급 " + _money(Farm.SALARY) + " · " + _duration(Clock.PAY_PERIOD_MS - game_ms % Clock.PAY_PERIOD_MS)
 	match page:
 		0: _refresh_plots()
 		1:
@@ -587,6 +604,7 @@ func _refresh_plots() -> void:
 		if plot.crop != &"" and plot.progress >= 1.0:
 			ready_count += 1
 	batch_harvest.text = "모두 수확 · %d밭" % ready_count
+	_paint_button(batch_harvest, ready_count > 0)
 	batch_harvest.disabled = saves.blocked or ready_count == 0
 	var active: Dictionary = displayed[selected_plot]
 	var empty: bool = active.crop == &""
@@ -607,12 +625,10 @@ func _refresh_plots() -> void:
 		_paint_button(plot_action, ready)
 
 	var price: int = farm.next_rent()
+	rent_button.visible = not owned_view and farm.data.net_sales > 0 and price > 0
 	rent_button.disabled = saves.blocked or price == 0 or farm.data.net_sales == 0 or farm.data.cash < price
 	rent_button.text = "다음 밭 임대 · " + _money(price)
-	if price == 0:
-		rent_button.text = "밭 8구역 임대 완료"
-	elif farm.data.net_sales == 0:
-		rent_button.text = "첫 판매 후 추가 밭 임대"
+
 
 
 func _plot_action(index: int) -> void:
@@ -691,11 +707,20 @@ func _card(parent: Node, padding: int) -> VBoxContainer:
 	return _column(margin, 4)
 
 
-func _stat(parent: Node, caption: String) -> VBoxContainer:
-	var stat := _card(parent, 9)
-	stat.get_parent().get_parent().size_flags_horizontal = SIZE_EXPAND_FILL
-	_label(stat, caption, 12, MUTED)
-	return stat
+func _icon(index: int) -> AtlasTexture:
+	var icon := AtlasTexture.new()
+	icon.atlas = preload("res://assets/farm_icons.svg")
+	icon.region = Rect2(index * 64, 0, 64, 64)
+	return icon
+
+
+func _badge(parent: Control, index: int, width: int) -> void:
+	var badge := TextureRect.new()
+	badge.texture = _icon(index)
+	badge.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	badge.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	badge.custom_minimum_size = Vector2(width, width)
+	parent.add_child(badge)
 
 
 func _label(parent: Node, value: String, font_size: int, color: Color) -> Label:
@@ -710,7 +735,8 @@ func _label(parent: Node, value: String, font_size: int, color: Color) -> Label:
 func _button(parent: Node, value: String, primary := false) -> Button:
 	var button := Button.new()
 	button.text = value
-	button.custom_minimum_size.y = 42
+	button.add_theme_font_size_override("font_size", 15)
+	button.custom_minimum_size.y = 46
 	parent.add_child(button)
 	_paint_button(button, primary)
 	return button
@@ -720,12 +746,12 @@ func _paint_button(button: Button, primary: bool) -> void:
 	if button.has_meta("primary") and button.get_meta("primary") == primary:
 		return
 	button.set_meta("primary", primary)
-	var base := GREEN if primary else Color("#f0efdf")
+	var base := GREEN if primary else Color("#ffdf95")
 	var text := WHITE if primary else INK
 	button.add_theme_stylebox_override("normal", _box(base, 8))
 	button.add_theme_stylebox_override("hover", _box(base.lightened(0.07), 8))
 	button.add_theme_stylebox_override("pressed", _box(base.darkened(0.12), 8))
-	button.add_theme_stylebox_override("disabled", _box(Color("#eeede2"), 8))
+	button.add_theme_stylebox_override("disabled", _box(Color("#eee4cf"), 8))
 	button.add_theme_stylebox_override("focus", _focus())
 	button.add_theme_color_override("font_color", text)
 	button.add_theme_color_override("font_hover_color", text)
@@ -743,7 +769,13 @@ func _focus() -> StyleBoxFlat:
 func _box(color: Color, radius: int, border := Color.TRANSPARENT) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = color
-	style.set_corner_radius_all(radius)
+	style.set_corner_radius_all(radius + 5)
+	if color != Color.TRANSPARENT:
+		style.shadow_color = Color("#76441335")
+		style.shadow_offset = Vector2(0, 2)
+		style.shadow_size = 1
+		style.content_margin_top = 3
+		style.content_margin_bottom = 3
 	style.border_color = border
 	style.set_border_width_all(1)
 	style.content_margin_left = 8

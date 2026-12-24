@@ -6,9 +6,7 @@ const Worker = preload("res://scripts/farm_worker.gd")
 const Crops = preload("res://scripts/crops.gd")
 const MAP_SIZE := Vector2(400, 406)
 const PATH_X := 200.0
-const START := Vector2(PATH_X, 111)
-const GRASS := Color("#a5be79")
-const TRAIL := Color("#ead4a5")
+const START := Vector2(PATH_X, 144)
 const INK := Color("#3a4930")
 
 var plot_buttons: Array[Button] = []
@@ -123,7 +121,7 @@ func _create_plot_buttons() -> void:
 
 func _layout() -> void:
 	var scale_factor := size / MAP_SIZE
-	worker.scale = Vector2.ONE * minf(scale_factor.x, scale_factor.y)
+	worker.scale = Vector2.ONE * 1.28 * minf(scale_factor.x, scale_factor.y)
 	worker.position = worker_pos * scale_factor
 	for index in range(plot_buttons.size()):
 		var field := _plot_rect(index)
@@ -134,65 +132,50 @@ func _layout() -> void:
 
 func _plot_rect(index: int) -> Rect2:
 	var rows := maxi(2, ceili(plots.size() * 0.5))
-	var spacing := 254.0 / rows
+	var spacing := 244.0 / rows
 	@warning_ignore("integer_division")
 	var row := index / 2
-	return Rect2(21.0 if index % 2 == 0 else 229.0, 128 + row * spacing, 150, spacing - 18.0)
+	return Rect2(21.0 if index % 2 == 0 else 229.0, 148 + row * spacing, 150, spacing - 18.0)
 
 
 func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, size / MAP_SIZE)
-	_rounded(Rect2(Vector2.ZERO, MAP_SIZE), GRASS, 14)
-	_draw_yard()
+	draw_texture_rect(preload("res://assets/meadow.webp"), Rect2(Vector2.ZERO, MAP_SIZE), false)
 	for index in range(plots.size()):
 		_draw_plot(index)
-
-
-func _draw_yard() -> void:
-	draw_rect(Rect2(186, 89, 28, 304), TRAIL)
-	draw_rect(Rect2(145, 94, 109, 22), TRAIL)
-	draw_line(Vector2(192, 120), Vector2(192, 390), Color("#dec493"), 2)
-	for index in range(9):
-		var post_x := 15.0 + index * 46.0
-		draw_line(Vector2(post_x, 33), Vector2(post_x, 58), Color("#9d8657"), 5, true)
-	draw_line(Vector2(13, 38), Vector2(385, 38), Color("#dbc395"), 7, true)
-	draw_line(Vector2(13, 50), Vector2(385, 50), Color("#cbb180"), 6, true)
-
-	# Shed, storage crates and a blue rain barrel flank the entrance.
-	_rounded(Rect2(112, 69, 66, 34), Color("#8a9362"), 5)
-	draw_rect(Rect2(119, 62, 56, 34), Color("#f0cb92"))
-	_polygon([Vector2(107, 67), Vector2(138, 40), Vector2(180, 52), Vector2(178, 69)], Color("#aa654c"))
-	draw_line(Vector2(138, 40), Vector2(180, 52), Color("#794539"), 2, true)
-	draw_rect(Rect2(144, 76, 15, 20), Color("#7f5138"))
-	draw_rect(Rect2(125, 74, 11, 9), Color("#b1d3ca"))
-	_rounded(Rect2(234, 77, 17, 20), Color("#7397a0"), 5)
-	_rounded(Rect2(233, 74, 19, 7), Color("#acc3bd"), 3)
-	_rounded(Rect2(255, 85, 21, 15), Color("#a87b49"), 2)
-	draw_line(Vector2(258, 90), Vector2(273, 90), Color("#deb77a"), 2)
-
-	for point in [Vector2(45, 74), Vector2(341, 79), Vector2(372, 65), Vector2(23, 381), Vector2(377, 377)]:
-		draw_circle(point + Vector2(3, 6), 17, Color("#8ca767"), true, -1, true)
-		draw_line(point, point + Vector2(0, 16), Color("#876b45"), 5, true)
-		draw_circle(point + Vector2(-7, -2), 15, Color("#568254"), true, -1, true)
-		draw_circle(point + Vector2(5, -11), 17, Color("#648e58"), true, -1, true)
-		draw_circle(point + Vector2(9, -11), 9, Color("#80a365"), true, -1, true)
-	for point in [Vector2(79, 103), Vector2(310, 117), Vector2(101, 387), Vector2(312, 389), Vector2(8, 236), Vector2(391, 255)]:
-		draw_circle(point, 3, Color("#fff0b3"), true, -1, true)
-		draw_circle(point + Vector2(6, 3), 2, Color("#e1a77c"), true, -1, true)
 
 
 func _draw_plot(index: int) -> void:
 	var field := _plot_rect(index)
 	var plot := plots[index]
 	var growing: bool = plot.crop != &""
-	var outline := Color("#fff2bf") if selected_plot == index else Color("#7f9760")
-	_rounded(field.grow(3), outline, 9)
-	_rounded(field, Color("#986e4d") if growing else Color("#ad8258"), 7)
-	for row in range(3):
-		var y := lerpf(field.position.y + 10, field.end.y - 8, row / 2.0)
-		draw_line(Vector2(field.position.x + 8, y), Vector2(field.end.x - 8, y), Color("#c49a6d"), 2, true)
+	var shadow := field.grow(4)
+	shadow.position.y += 4
+	_rounded(shadow, Color("#50361ca8"), 13)
+	_rounded(field.grow(4), Color("#fffac1") if selected_plot == index else Color("#8b4928"), 13)
+	_rounded(field.grow(1), Color("#efa553"), 10)
+	_rounded(field.grow(-3), Color("#884227"), 8)
+	var rows := 3 if field.size.y > 70 else 2
+	var row_height := (field.size.y - 12) / rows
+	for row in range(rows):
+		var ridge := Rect2(field.position + Vector2(6, 6 + row_height * row), Vector2(138, row_height - 2))
+		_rounded(ridge, Color("#b76539"), 8)
+		ridge.size.y *= 0.62
+		_rounded(ridge, Color("#cd8050"), 7)
+		for dot in range(12):
+			var point := ridge.position + Vector2(6 + dot * 11, 3 + (row * 3 + dot * 7 + index) % 6)
+			draw_circle(point, 1 + dot % 2, Color("#91462a85"), true, -1, true)
 	if growing:
 		_draw_crops(field, plot.crop, plot.progress)
+		var bar := Rect2(field.position.x + 16, field.end.y - 9, 118, 5)
+		_rounded(bar, Color("#64371f"), 3)
+		bar.size.x *= plot.progress
+		_rounded(bar, Color("#c3ee67"), 3)
+	else:
+		var center := field.get_center()
+		draw_circle(center, 14, Color("#71361d99"), true, -1, true)
+		for axis in [Vector2.RIGHT, Vector2.DOWN]:
+			draw_line(center - axis * 7, center + axis * 7, Color("#ffe4af"), 3, true)
 	var label_pos := field.position + Vector2(9, 8)
 	_rounded(Rect2(label_pos, Vector2(23, 21)), Color("#f8edca"), 4)
 	draw_string(get_theme_default_font(), label_pos + Vector2(7, 16), str(index + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, INK)
@@ -203,21 +186,14 @@ func _draw_plot(index: int) -> void:
 
 
 func _draw_crops(field: Rect2, crop: StringName, progress: float) -> void:
-	var leaf: Color = Crops.DATA[crop].color
-	if crop == &"potato" and progress < 0.85:
-		leaf = Color("#6b9c50")
-	var spread := lerpf(3, 10, progress)
-	for row in range(2):
-		for col in range(4):
-			var stem := field.position + Vector2(44 + col * 23, field.size.y * (0.43 + row * 0.34))
-			draw_circle(stem + Vector2(1, 1), spread, Color("#795944"), true, -1, true)
-			draw_line(stem, stem + Vector2(0, -spread - 1), Color("#436338"), 2, true)
-			draw_circle(stem + Vector2(-spread * 0.55, -spread * 0.58), spread * 0.67, leaf, true, -1, true)
-			draw_circle(stem + Vector2(spread * 0.48, -spread * 0.82), spread * 0.63, leaf.lightened(0.16), true, -1, true)
-
-
-func _polygon(points: Array[Vector2], color: Color) -> void:
-	draw_colored_polygon(PackedVector2Array(points), color)
+	var tile := 1 if progress < 0.32 else 5 + Crops.IDS.find(crop)
+	var diameter := minf(field.size.y - 14, lerpf(16, 36, progress))
+	var rows := 2 if field.size.y > 70 else 1
+	for row in range(rows):
+		for col in range(3):
+			var center := field.position + Vector2(39 + col * 36, (field.size.y - 10) * (row + 0.55) / rows)
+			var rect := Rect2(center - Vector2.ONE * diameter / 2, Vector2.ONE * diameter)
+			draw_texture_rect_region(preload("res://assets/farm_icons.svg"), rect, Rect2(tile * 64, 0, 64, 64))
 
 
 func _rounded(rect: Rect2, color: Color, corner: int) -> void:

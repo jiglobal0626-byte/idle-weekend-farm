@@ -51,4 +51,4 @@ Windows 직접 실행판은 build/IdleWeekendFarm-v0.40-Windows-x64.zip이다. i
 
 실제 대상은 weekendvi/idle-weekend-farm, game_id5714791이다. https://weekendvi.itch.io/idle-weekend-farm . GitHub Actions51278560795에서 0.40-81c18a6 업로드와 인증된 완료 빌드 검증이 성공했다. 게임209개 및 배포 유틸리티8개 검사도 통과했다. Secret은 정상 사용됐으며 원문을 조회하거나 저장하지 않았다.
 
-최초 편집 페이지는 https://itch.io/game/edit/5714791 . 새 html5 업로드를 브라우저 실행 파일로 선택하고 공개 체험판이면 Public으로 저장한다. 사용자가 저장을 확인했으나 공개 페이지는 HTTP 404였다. GitHub Actions에서 Check itch.io visibility를 수동 실행하면 업로드 없이 재검사한다. 공개 latest API는 이 상태에서400 invalid game을 반환하므로 검증에 쓰지 않는다.
+편집 페이지 https://itch.io/game/edit/5714791 에서 html5 브라우저 실행과 Restricted 비밀번호 설정을 유지한다. 비로그인 방문자는 비밀번호를 입력해야 한다.
