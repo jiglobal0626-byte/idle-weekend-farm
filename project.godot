@@ -3,8 +3,8 @@ config_version=5
 [application]
 
 config/name="직장인이지만 농부입니다"
-config/version="0.42"
-run/main_scene="res://scenes/farm.tscn"
+config/version="0.42.1"
+run/main_scene="res://scenes/pixel.tscn"
 config/features=PackedStringArray("4.4", "GL Compatibility")
 config/use_custom_user_dir=true
 config/custom_user_dir_name="IdleWeekendFarm"

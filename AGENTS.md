@@ -1,6 +1,7 @@
 # 직장인이지만 농부입니다
 
 - 대상 저장소는 `jiglobal0626-byte/idle-weekend-farm`이다. 기존 귀농생활 프로젝트와 독립적으로 개발한다.
+- 테스트 전달은 itch.io 웹으로 한다. 도트 체험 진입점은 scenes/pixel.tscn이다.
 - Godot 4와 GDScript를 사용한다. Cloud에서 검증하고 모바일 세로 화면을 우선한다.
 - 구현의 시작점은 `scenes/farm.tscn`이다. 경제와 시간 규칙은 `scripts/farm_state.gd`와 `scripts/farm_clock.gd`에 둔다.
 - 비용, 보상, 밭과 재고는 한 스냅샷으로 자동 저장한다. 저장 포맷 변경 시 기존 슬롯의 로드와 마이그레이션을 검증한다.

@@ -1,5 +1,7 @@
 # 작업 재개 상태
 
+- v0.42.1 웹은 도트 체험으로 시작한다. 체험은 메모리에서만 진행하며 본편 버튼으로 기존 저장에 접근한다. 사용자는 itch.io에서만 테스트한다.
+
 - 본편 v0.42: 수채화풍 밭과 작물 4종, 농부 걷기·물주기, 메뉴 아이콘 교체.  직원 재파종·보호 잔액·포장 작업대·자동 판매/배송·20초 도착 정산. 게임 검사209개 통과. 저장 v6, v1~v5 호환.
 - 배포 자동화 연결 완료: GitHub Secret BUTLER_API_KEY, 공식 API 대상 탐색, 테스트/빌드, Butler html5 업로드, 인증된 완료 빌드 확인. 배포 도구 검사8개 통과.
 - itch.io 대상: weekendvi/idle-weekend-farm. URL https://weekendvi.itch.io/idle-weekend-farm . game_id 5714791. 제목 직농-체험판.
