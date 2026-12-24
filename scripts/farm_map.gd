@@ -7,6 +7,8 @@ const Crops = preload("res://scripts/crops.gd")
 const MAP_SIZE := Vector2(400, 406)
 const PATH_X := 200.0
 const START := Vector2(PATH_X, 144)
+const BED = preload("res://assets/soil.webp")
+const ICONS = preload("res://assets/produce.webp")
 const INK := Color("#3a4930")
 
 var plot_buttons: Array[Button] = []
@@ -93,7 +95,7 @@ func _plan_visit() -> void:
 	_next_visit = (worker_plot + 1) % plots.size()
 	var field := _plot_rect(worker_plot)
 	var visit_y := field.get_center().y + 10.0
-	var visit_x := 183.0 if worker_plot % 2 == 0 else 217.0
+	var visit_x := 191.0 if worker_plot % 2 == 0 else 209.0
 	_waypoints.assign([Vector2(PATH_X, worker_pos.y), Vector2(PATH_X, visit_y), Vector2(visit_x, visit_y)])
 
 
@@ -121,7 +123,7 @@ func _create_plot_buttons() -> void:
 
 func _layout() -> void:
 	var scale_factor := size / MAP_SIZE
-	worker.scale = Vector2.ONE * 1.28 * minf(scale_factor.x, scale_factor.y)
+	worker.scale = Vector2.ONE * minf(scale_factor.x, scale_factor.y)
 	worker.position = worker_pos * scale_factor
 	for index in range(plot_buttons.size()):
 		var field := _plot_rect(index)
@@ -149,51 +151,52 @@ func _draw_plot(index: int) -> void:
 	var field := _plot_rect(index)
 	var plot := plots[index]
 	var growing: bool = plot.crop != &""
-	var shadow := field.grow(4)
-	shadow.position.y += 4
-	_rounded(shadow, Color("#50361ca8"), 13)
-	_rounded(field.grow(4), Color("#fffac1") if selected_plot == index else Color("#8b4928"), 13)
-	_rounded(field.grow(1), Color("#efa553"), 10)
-	_rounded(field.grow(-3), Color("#884227"), 8)
-	var rows := 3 if field.size.y > 70 else 2
-	var row_height := (field.size.y - 12) / rows
-	for row in range(rows):
-		var ridge := Rect2(field.position + Vector2(6, 6 + row_height * row), Vector2(138, row_height - 2))
-		_rounded(ridge, Color("#b76539"), 8)
-		ridge.size.y *= 0.62
-		_rounded(ridge, Color("#cd8050"), 7)
-		for dot in range(12):
-			var point := ridge.position + Vector2(6 + dot * 11, 3 + (row * 3 + dot * 7 + index) % 6)
-			draw_circle(point, 1 + dot % 2, Color("#91462a85"), true, -1, true)
+	var bed := field.grow(8)
+	if index == selected_plot:
+		var glow := StyleBoxFlat.new()
+		glow.bg_color = Color("#ffe692")
+		glow.set_corner_radius_all(16)
+		glow.shadow_color = Color("#fffcb5")
+		glow.shadow_size = 5
+		draw_style_box(glow, field.grow(3))
+	draw_texture_rect(BED, bed, false)
 	if growing:
 		_draw_crops(field, plot.crop, plot.progress)
-		var bar := Rect2(field.position.x + 16, field.end.y - 9, 118, 5)
-		_rounded(bar, Color("#64371f"), 3)
-		bar.size.x *= plot.progress
-		_rounded(bar, Color("#c3ee67"), 3)
+		if plot.progress < 1.0:
+			var bar := Rect2(field.position.x + 22, field.end.y - 6, 106, 5)
+			_rounded(bar.grow(1), Color("#58321e"), 4)
+			bar.size.x *= plot.progress
+			_rounded(bar, Color("#dcf87a"), 3)
 	else:
 		var center := field.get_center()
-		draw_circle(center, 14, Color("#71361d99"), true, -1, true)
+		draw_circle(center, 12, Color("#552b1d99"), true, -1, true)
 		for axis in [Vector2.RIGHT, Vector2.DOWN]:
-			draw_line(center - axis * 7, center + axis * 7, Color("#ffe4af"), 3, true)
-	var label_pos := field.position + Vector2(9, 8)
-	_rounded(Rect2(label_pos, Vector2(23, 21)), Color("#f8edca"), 4)
-	draw_string(get_theme_default_font(), label_pos + Vector2(7, 16), str(index + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, INK)
+			draw_line(center - axis * 6, center + axis * 6, Color("#ffeac0"), 2.5, true)
+	var label_pos := field.position + Vector2(-3, -4)
+	_rounded(Rect2(label_pos + Vector2(0, 2), Vector2(22, 20)), Color("#764323"), 7)
+	_rounded(Rect2(label_pos, Vector2(22, 20)), Color("#ffcf5e") if index == selected_plot else Color("#fff0cb"), 7)
+	draw_string(get_theme_default_font(), label_pos + Vector2(7, 15), str(index + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, INK)
 	if growing and plot.progress >= 1.0:
-		var pos := Vector2(field.end.x - 18, field.position.y + 18)
-		draw_circle(pos, 9, Color("#f7e69f"), true, -1, true)
-		draw_polyline(PackedVector2Array([pos + Vector2(-4, 0), pos + Vector2(-1, 3), pos + Vector2(4, -3)]), Color("#477456"), 2, true)
+		var pos := field.position + Vector2(143, 6)
+		draw_circle(pos, 11, Color("#fff6bd"), true, -1, true)
+		draw_circle(pos, 9, Color("#36804c"), true, -1, true)
+		draw_polyline(PackedVector2Array([pos + Vector2(-5, 0), pos + Vector2(-1, 4), pos + Vector2(5, -4)]), Color.WHITE, 2.5, true)
 
 
 func _draw_crops(field: Rect2, crop: StringName, progress: float) -> void:
-	var tile := 1 if progress < 0.32 else 5 + Crops.IDS.find(crop)
-	var diameter := minf(field.size.y - 14, lerpf(16, 36, progress))
-	var rows := 2 if field.size.y > 70 else 1
+	var tile := 5 + Crops.IDS.find(crop)
+	var rows := 2 if field.size.y > 80 else 1
+	var diameter := minf(field.size.y + 1, lerpf(17, 51, sqrt(progress)))
+	var source := Rect2(tile * 128, 0, 128, 128)
 	for row in range(rows):
 		for col in range(3):
-			var center := field.position + Vector2(39 + col * 36, (field.size.y - 10) * (row + 0.55) / rows)
-			var rect := Rect2(center - Vector2.ONE * diameter / 2, Vector2.ONE * diameter)
-			draw_texture_rect_region(preload("res://assets/farm_icons.svg"), rect, Rect2(tile * 64, 0, 64, 64))
+			var x := 32 + col * 43 + row * 2
+			var y := (field.size.y - 10) * (row + 0.92) / rows
+			var foot := field.position + Vector2(x, y)
+			var width := diameter * (0.94 if col == row else 1.0)
+			_rounded(Rect2(foot - Vector2(width * 0.39, 6), Vector2(width * 0.78, 8)), Color("#431e1899"), 5)
+			var rect := Rect2(foot - Vector2(width / 2, width * 0.91), Vector2.ONE * width)
+			draw_texture_rect_region(ICONS, rect, source)
 
 
 func _rounded(rect: Rect2, color: Color, corner: int) -> void:

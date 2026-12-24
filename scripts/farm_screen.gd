@@ -71,6 +71,7 @@ var content: VBoxContainer
 
 
 func _ready() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	dev = "--dev" in OS.get_cmdline_user_args()
 	var save_path := "user://developer" if dev else "user://"
 	if dev:
@@ -224,7 +225,7 @@ func _build() -> void:
 		tab.icon = _icon(index)
 		tab.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		tab.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-		tab.add_theme_constant_override("icon_max_width", 28)
+		tab.add_theme_constant_override("icon_max_width", 33)
 		tab.add_theme_font_size_override("font_size", 13)
 		tab.custom_minimum_size.y = 62
 		tab.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -303,7 +304,7 @@ func _farm_page() -> void:
 		_act(farm.harvest_all.bind(_plot_offset(), farm_map.plots.size()), "익은 작물을 모두 수확했어요.", "아직 익은 작물이 없어요.")
 	)
 	farm_map = FarmMap.new()
-	farm_map.custom_minimum_size.y = clampf(size.y - 440, 300, 450)
+	farm_map.custom_minimum_size.y = clampf(size.y - 448, 300, 450)
 	farm_map.plot_selected.connect(_select_plot)
 	content.add_child(farm_map)
 	content.move_child(batch, -1)
@@ -709,8 +710,8 @@ func _card(parent: Node, padding: int) -> VBoxContainer:
 
 func _icon(index: int) -> AtlasTexture:
 	var icon := AtlasTexture.new()
-	icon.atlas = preload("res://assets/farm_icons.svg")
-	icon.region = Rect2(index * 64, 0, 64, 64)
+	icon.atlas = preload("res://assets/produce.webp")
+	icon.region = Rect2(index * 128, 0, 128, 128)
 	return icon
 
 
